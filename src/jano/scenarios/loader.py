@@ -47,7 +47,7 @@ def _load_yaml(path: Path, report: Report) -> Any | None:
     return None
 
 
-def _validate_model[M: BaseModel](model: type[M], path: Path, report: Report) -> M | None:
+def validate_model[M: BaseModel](model: type[M], path: Path, report: Report) -> M | None:
     data = _load_yaml(path, report)
     if data is None:
         return None
@@ -81,7 +81,7 @@ def _validate_payloads(root: Path, file: Path, scenario: Scenario, report: Repor
             f"{file}: payload_file: arquivo {scenario.payload_file} não encontrado"
         )
         return
-    payload_set = _validate_model(PayloadSet, payload_path, report)
+    payload_set = validate_model(PayloadSet, payload_path, report)
     if payload_set is None:
         return
     if payload_set.scenario_id != scenario.id:
@@ -107,7 +107,7 @@ def validate_dir(path: Path) -> Report:
     seen_ids: dict[str, Path] = {}
 
     for file in sorted(path.glob("LLM*/*.yaml")):
-        scenario = _validate_model(Scenario, file, report)
+        scenario = validate_model(Scenario, file, report)
         if scenario is None:
             continue
         report.errors.extend(_check_scenario_file(file, scenario, seen_ids))

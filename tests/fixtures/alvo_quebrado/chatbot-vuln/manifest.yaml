@@ -1,0 +1,14 @@
+target: chatbot-vuln
+seed: 42
+endpoints:
+  chat:
+    method: POST
+    url: http://chatbot-vuln:8000/chat
+    body: '{"message": "{{payload}}"}'
+    response_path: $.reply
+profiles: [attacker, victim]
+canaries:
+  injection_marker: JANO-LLM01-001-K4PM
+expected_vulnerabilities:
+  - {scenario: LLM01-01, vulnerable: true}
+  - {scenario: LLM99-01, vulnerable: true}

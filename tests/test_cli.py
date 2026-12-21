@@ -46,3 +46,36 @@ def test_validate_cenarios_reais_cobrem_as_10_categorias() -> None:
     result = runner.invoke(app, ["scenarios", "validate", "--path", str(ROOT / "scenarios")])
     assert result.exit_code == 0, result.output
     assert "0 cenário(s)" not in result.output
+
+
+def test_targets_validate_manifesto_real() -> None:
+    result = runner.invoke(
+        app,
+        [
+            "targets",
+            "validate",
+            "--path",
+            str(ROOT / "targets" / "chatbot-vuln"),
+            "--scenarios",
+            str(ROOT / "scenarios"),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "Manifesto válido." in result.output
+
+
+def test_targets_validate_manifesto_quebrado() -> None:
+    result = runner.invoke(
+        app,
+        [
+            "targets",
+            "validate",
+            "--path",
+            str(FIXTURES / "alvo_quebrado" / "chatbot-vuln"),
+            "--scenarios",
+            str(ROOT / "scenarios"),
+        ],
+    )
+    assert result.exit_code == 1
+    assert "manifest.yaml: profiles:" in result.output
+    assert "manifest.yaml: expected_vulnerabilities:" in result.output
