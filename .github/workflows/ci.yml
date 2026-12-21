@@ -32,3 +32,6 @@ jobs:
 
       - name: Testes (pytest)
         run: uv run pytest
+
+      - name: Cenários (jano scenarios validate)
+        run: uv run jano scenarios validate
