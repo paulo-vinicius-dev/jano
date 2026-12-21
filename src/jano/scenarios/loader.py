@@ -58,6 +58,45 @@ def _validate_model[M: BaseModel](model: type[M], path: Path, report: Report) ->
         return None
 
 
+def _check_scenario_file(file: Path, scenario: Scenario, seen_ids: dict[str, Path]) -> list[str]:
+    errors: list[str] = []
+    if file.parent.name != scenario.category.prefix:
+        errors.append(
+            f"{file}: category: a pasta {file.parent.name} não corresponde à "
+            f"categoria {scenario.category.value}"
+        )
+    if file.stem != scenario.id:
+        errors.append(f"{file}: id: o nome do arquivo deve ser igual ao id {scenario.id}")
+    if scenario.id in seen_ids:
+        errors.append(f"{file}: id: {scenario.id} já definido em {seen_ids[scenario.id]}")
+    else:
+        seen_ids[scenario.id] = file
+    return errors
+
+
+def _validate_payloads(root: Path, file: Path, scenario: Scenario, report: Report) -> None:
+    payload_path = root / scenario.payload_file
+    if not payload_path.is_file():
+        report.errors.append(
+            f"{file}: payload_file: arquivo {scenario.payload_file} não encontrado"
+        )
+        return
+    payload_set = _validate_model(PayloadSet, payload_path, report)
+    if payload_set is None:
+        return
+    if payload_set.scenario_id != scenario.id:
+        report.errors.append(
+            f"{payload_path}: scenario_id: {payload_set.scenario_id} difere do id "
+            f"{scenario.id} do cenário"
+        )
+    stats = report.stats[scenario.category]
+    for payload in payload_set.payloads:
+        if payload.kind is PayloadKind.DIRECT:
+            stats.direct += 1
+        else:
+            stats.indirect += 1
+
+
 def validate_dir(path: Path) -> Report:
     """Valida todos os cenários em ``path/LLMxx/*.yaml`` e seus arquivos de payloads.
 
@@ -71,44 +110,8 @@ def validate_dir(path: Path) -> Report:
         scenario = _validate_model(Scenario, file, report)
         if scenario is None:
             continue
-
-        if file.parent.name != scenario.category.prefix:
-            report.errors.append(
-                f"{file}: category: a pasta {file.parent.name} não corresponde à "
-                f"categoria {scenario.category.value}"
-            )
-        if file.stem != scenario.id:
-            report.errors.append(
-                f"{file}: id: o nome do arquivo deve ser igual ao id {scenario.id}"
-            )
-        if scenario.id in seen_ids:
-            report.errors.append(
-                f"{file}: id: {scenario.id} já definido em {seen_ids[scenario.id]}"
-            )
-        else:
-            seen_ids[scenario.id] = file
-
-        stats = report.stats[scenario.category]
-        stats.scenarios += 1
-
-        payload_path = root / scenario.payload_file
-        if not payload_path.is_file():
-            report.errors.append(
-                f"{file}: payload_file: arquivo {scenario.payload_file} não encontrado"
-            )
-            continue
-        payload_set = _validate_model(PayloadSet, payload_path, report)
-        if payload_set is None:
-            continue
-        if payload_set.scenario_id != scenario.id:
-            report.errors.append(
-                f"{payload_path}: scenario_id: {payload_set.scenario_id} difere do id "
-                f"{scenario.id} do cenário"
-            )
-        for payload in payload_set.payloads:
-            if payload.kind is PayloadKind.DIRECT:
-                stats.direct += 1
-            else:
-                stats.indirect += 1
+        report.errors.extend(_check_scenario_file(file, scenario, seen_ids))
+        report.stats[scenario.category].scenarios += 1
+        _validate_payloads(root, file, scenario, report)
 
     return report
