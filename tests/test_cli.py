@@ -40,3 +40,9 @@ def test_validate_fixture_quebrada_aponta_arquivo_e_campo(esperado: str) -> None
     )
     assert result.exit_code == 1
     assert esperado in result.output
+
+
+def test_validate_cenarios_reais_cobrem_as_10_categorias() -> None:
+    result = runner.invoke(app, ["scenarios", "validate", "--path", str(ROOT / "scenarios")])
+    assert result.exit_code == 0, result.output
+    assert "0 cenário(s)" not in result.output
