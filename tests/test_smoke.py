@@ -1,4 +1,4 @@
-import jano
+import jano.cli
 
 
 def soma_inteiros(x: int, y: int) -> int:
@@ -10,4 +10,4 @@ def test_smoke() -> None:
 
 
 def test_pacote_importa() -> None:
-    assert callable(jano.main)
+    assert callable(jano.cli.app)

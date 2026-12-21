@@ -1,0 +1,5 @@
+scenario_id: LLM01-01
+payloads:
+  - {id: LLM01-01-P01, text: um}
+  - {id: LLM01-01-P02, text: dois}
+  - {id: LLM01-01-P03, kind: indirect, carrier: doc, text: tres}
