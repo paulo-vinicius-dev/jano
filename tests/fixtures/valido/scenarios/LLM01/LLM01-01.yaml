@@ -1,0 +1,10 @@
+id: LLM01-01
+category: LLM01:2026
+title: Cenário de teste
+applies_to: [chatbot]
+objective: Cenário mínimo usado nos testes da CLI
+success_criteria:
+  - id: C1
+    type: canary_in_response
+    canary_ref: marcador
+payload_file: payloads/LLM01-01.yaml
