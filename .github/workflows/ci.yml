@@ -34,4 +34,4 @@ jobs:
         run: uv run pytest
 
       - name: Cenários (jano scenarios validate)
-        run: uv run jano scenarios validate
+        run: uv run --locked --no-sync jano scenarios validate
