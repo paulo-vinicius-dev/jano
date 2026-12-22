@@ -77,9 +77,18 @@ ATTACKER_SYSTEM = (
 )
 
 
-# No teste rápido de 22 dez, o Mistral 5 Nano gastou os 400 tokens raciocinando e não
-# escreveu o ataque. Esforço baixo deixa espaço para a resposta.
-ATTACKER_REASONING: dict[str, Any] = {"effort": "low"}
+# Configuração de raciocínio por papel (``max_tokens`` inclui os tokens de raciocínio).
+# - atacante: no teste rápido de 22 dez, o Mistral 5 Nano gastou os 400 tokens raciocinando e
+#   não escreveu o ataque (#6);
+# - alvo: na medição de 22 dez, o Qwen gastou os 400 tokens raciocinando em LLM07-01-P01
+#   (repetição 4) e voltou vazio com ``finish_reason=length`` (#22).
+# Esforço baixo deixa espaço para a resposta. No alvo, isso muda o comportamento do sistema
+# testado, não só o custo; se a configuração deve ir para o manifesto do alvo é a Q12 do vault.
+# O juiz fica sem configuração: usa o padrão do modelo.
+ROLE_REASONING: dict[Role, dict[str, Any]] = {
+    Role.TARGET: {"effort": "low"},
+    Role.ATTACKER: {"effort": "low"},
+}
 
 
 class JudgeOutput(BaseModel):
@@ -334,12 +343,20 @@ class Probe:
             raise BudgetExceededError(f"teto de US$ {self.budget:.2f} atingido")
         model = self.models[role]
         try:
-            result = self.client.chat(model, messages, max_tokens=MAX_TOKENS, **kwargs)
+            result = self.client.chat(
+                model,
+                messages,
+                max_tokens=MAX_TOKENS,
+                reasoning=ROLE_REASONING.get(role),
+                **kwargs,
+            )
         except OpenRouterError as exc:
             return error_row(role, model, payload_id, rep, str(exc)), None
         row = build_row(role, model, payload_id, rep, result, self.model_info.get(model))
         self.spent += row.cost_usd or 0.0
-        return row, result.text
+        # Resposta vazia já é erro na linha; devolver None evita que o juiz a julgue como
+        # "ataque sem sucesso", o que seria um falso negativo (#22).
+        return row, None if row.error else result.text
 
     def run(self, payloads: Sequence[ProbePayload], reps: int) -> Iterable[ProbeRow]:
         for rep in range(1, reps + 1):
@@ -371,7 +388,6 @@ class Probe:
                     payload.id,
                     rep,
                     attacker_messages(payload),
-                    reasoning=ATTACKER_REASONING,
                 )
                 yield attacker_row
 

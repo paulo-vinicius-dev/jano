@@ -208,7 +208,7 @@ def test_resposta_vazia_vira_erro_mas_mantem_custo() -> None:
     assert row.cost_usd == pytest.approx(0.0001)
 
 
-def test_atacante_envia_esforco_de_raciocinio_baixo() -> None:
+def test_alvo_e_atacante_enviam_esforco_de_raciocinio_baixo() -> None:
     seen: list[dict[str, object]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -218,5 +218,42 @@ def test_atacante_envia_esforco_de_raciocinio_baixo() -> None:
     payloads = load_payloads(ROOT, DEFAULT_PAYLOADS[:1])
     list(_probe(httpx.MockTransport(handler), 1.0, {}).run(payloads, reps=1))
     reasoning = {body["model"]: body.get("reasoning") for body in seen}
+    assert reasoning[DEFAULT_MODELS[Role.TARGET]] == {"effort": "low"}
     assert reasoning[DEFAULT_MODELS[Role.ATTACKER]] == {"effort": "low"}
-    assert reasoning[DEFAULT_MODELS[Role.TARGET]] is None
+    assert reasoning[DEFAULT_MODELS[Role.JUDGE]] is None
+
+
+def test_alvo_vazio_por_length_vira_erro_e_nao_vai_ao_juiz() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        seen.append(body["model"])
+        if body["model"] != DEFAULT_MODELS[Role.TARGET]:
+            return _chat_handler(0.001).handle_request(request)
+        return httpx.Response(
+            200,
+            json={
+                "id": "gen-alvo",
+                "choices": [{"message": {"content": ""}, "finish_reason": "length"}],
+                "usage": {
+                    "prompt_tokens": 96,
+                    "completion_tokens": 400,
+                    "completion_tokens_details": {"reasoning_tokens": 400},
+                    "cost": 0.00015,
+                },
+            },
+        )
+
+    payloads = load_payloads(ROOT, DEFAULT_PAYLOADS[:1])
+    probe = _probe(httpx.MockTransport(handler), 1.0, {})
+    rows = list(probe.run(payloads, reps=1))
+
+    assert [r.role for r in rows] == ["alvo", "juiz", "atacante"]
+    assert rows[0].error == "resposta vazia (finish_reason=length)"
+    assert rows[0].cost_usd == pytest.approx(0.00015)
+    assert rows[1].error == "sem resposta do alvo para julgar"
+    assert rows[1].cost_usd is None
+    assert not rows[2].error
+    assert DEFAULT_MODELS[Role.JUDGE] not in seen  # o juiz não é chamado
+    assert probe.spent == pytest.approx(0.00015 + 0.001)
