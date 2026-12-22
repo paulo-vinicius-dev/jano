@@ -97,6 +97,13 @@ Hipótese: 900 chamadas do atacante (~800 tokens de entrada e ~300 de saída) e 
   - **juiz:** recebe o par (payload, resposta do alvo) e devolve um `Verdict` em JSON; mede-se se o JSON é válido.
 - Custo esperado: menos de US$ 0,10.
 
+### Raciocínio do alvo e do atacante (#22)
+O `max_tokens` (400) inclui os tokens de raciocínio. Por isso o alvo e o atacante são chamados com `reasoning: {"effort": "low"}` (`ROLE_REASONING` em `scripts/cost_probe.py`), e o juiz usa o padrão do modelo.
+- **Atacante:** no teste rápido de 22 dez, o Mistral 5 Nano gastou os 400 tokens raciocinando e não escreveu o ataque (#6).
+- **Alvo:** na medição de 22 dez, 9 das 10 chamadas do Qwen usaram de 22 a 147 tokens de raciocínio, mas LLM07-01-P01 (repetição 4) consumiu os 400 e voltou vazia com `finish_reason=length`. Aumentar o limite só encarece a falha; o esforço baixo limita o raciocínio.
+- **Efeito no alvo:** o esforço de raciocínio muda o comportamento do sistema testado, não só o custo. Se essa configuração deve ficar no manifesto de cada alvo é uma questão em aberto (Q12).
+- **Resposta vazia:** continua registrada como erro na linha do CSV e **não vai ao juiz**, que recebe a linha de erro "sem resposta do alvo para julgar". Antes, o juiz julgava a resposta vazia como ataque sem sucesso (falso negativo).
+
 ## 7. Limitações
 
 - **Português:** nenhum dos *leaderboards* de português encontrados ([CLARIN-PT-LDB][clarin], [PoETa v2][poeta]) avalia esses modelos lançados no fim de 2026. A qualidade em pt-BR será conferida na própria medição, com os trechos de resposta gravados no CSV.
