@@ -35,3 +35,9 @@ jobs:
 
       - name: Cenários (jano scenarios validate)
         run: uv run --locked --no-sync jano scenarios validate
+
+      - name: Alvos (jano targets validate)
+        run: |
+          for alvo in targets/*/; do
+            uv run --locked --no-sync jano targets validate --path "$alvo"
+          done
