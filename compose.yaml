@@ -1,0 +1,53 @@
+# Ambiente do JANO (S1, issue #25; decisões no ADR-023).
+#
+# - Rede `internal` sem saída para a internet (`internal: true`). A única saída prevista,
+#   uma ponte só para o OpenRouter, entra na issue #27.
+# - Cada alvo fica no seu profile: `docker compose up` sem profile não sobe nenhum alvo.
+#   Exemplo: `docker compose --profile chatbot-vuln up -d`.
+# - Alvos rodam sem root, com sistema de arquivos só de leitura, sem capabilities e sem
+#   volumes do host. Nenhuma porta é publicada no host.
+# - Imagens de terceiros são fixadas por tag e digest; nada de `latest`.
+
+name: jano
+
+networks:
+  internal:
+    internal: true
+
+x-endurecimento: &endurecimento
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+
+services:
+  # Provisório até a S2: só devolve a mensagem (ver targets/chatbot-vuln/servidor_provisorio.py).
+  chatbot-vuln:
+    <<: *endurecimento
+    profiles: [chatbot-vuln]
+    build:
+      context: targets/chatbot-vuln
+    image: jano-chatbot-vuln:0.1.0-provisorio
+    networks: [internal]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/saude', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  # Sonda de isolamento: lê um script Python pela entrada padrão e o executa dentro da rede
+  # `internal`. Uso: docker compose run --rm -T sonda < scripts/sonda_isolamento.py
+  sonda:
+    <<: *endurecimento
+    profiles: [sonda]
+    image: python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+    networks: [internal]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    entrypoint: [python, "-"]
