@@ -9,9 +9,11 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --locked --no-dev --no-install-project
+RUN uv sync --locked --no-dev --no-build --no-install-project
 COPY src ./src
-RUN uv sync --locked --no-dev --no-editable
+# Dependências só de wheels (--no-build); o único pacote compilado é o próprio JANO.
+RUN uv build --wheel --out-dir /tmp/dist \
+    && uv pip install --python /app/.venv/bin/python --no-deps --no-build /tmp/dist/*.whl
 
 FROM python:3.12.16-slim-trixie
 ENV PATH=/app/.venv/bin:$PATH \
