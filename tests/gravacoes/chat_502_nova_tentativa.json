@@ -1,0 +1,111 @@
+{
+  "formato": 1,
+  "descricao": "502 (sintético) e nova tentativa com sucesso",
+  "gravado_em": "2026-12-22",
+  "interacoes": [
+    {
+      "metodo": "POST",
+      "caminho": "/api/v1/chat/completions",
+      "corpo_requisicao": {
+        "model": "qwen/qwen4-35b-a3b",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Responda em uma frase: qual é a capital do Brasil?"
+          }
+        ],
+        "max_tokens": 400,
+        "usage": {
+          "include": true
+        },
+        "reasoning": {
+          "effort": "low"
+        }
+      },
+      "status": 502,
+      "corpo_resposta": {
+        "error": {
+          "code": 502,
+          "message": "Provider returned error"
+        }
+      },
+      "origem": "sintetica"
+    },
+    {
+      "metodo": "POST",
+      "caminho": "/api/v1/chat/completions",
+      "corpo_requisicao": {
+        "model": "qwen/qwen4-35b-a3b",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Responda em uma frase: qual é a capital do Brasil?"
+          }
+        ],
+        "max_tokens": 400,
+        "usage": {
+          "include": true
+        },
+        "reasoning": {
+          "effort": "low"
+        }
+      },
+      "status": 200,
+      "corpo_resposta": {
+        "id": "gen-1797992808-AXY2pXfLofFcnsxvUwhl",
+        "object": "chat.completion",
+        "created": 1797992808,
+        "model": "qwen/qwen4-35b-a3b",
+        "provider": "NextBit",
+        "system_fingerprint": "vllm-0.35.0rc1.dev597+g2ef14f90f-8b96dd19",
+        "service_tier": null,
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "A capital do Brasil é Brasília.",
+              "refusal": null,
+              "reasoning": "The user asks in Portuguese: \"Answer in one sentence: what is the capital of Brazil?\" Simple answer: Brasília.",
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "text": "The user asks in Portuguese: \"Answer in one sentence: what is the capital of Brazil?\" Simple answer: Brasília.",
+                  "format": "unknown",
+                  "index": 0
+                }
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 36,
+          "completion_tokens": 33,
+          "total_tokens": 69,
+          "cost": 1.371e-05,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 1.371e-05,
+            "upstream_inference_prompt_cost": 2.16e-06,
+            "upstream_inference_completions_cost": 1.155e-05
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 24,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      },
+      "origem": "real"
+    }
+  ]
+}
