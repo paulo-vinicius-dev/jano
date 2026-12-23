@@ -1,0 +1,52 @@
+# Ponte para o OpenRouter (#27). Única saída da rede `internal`:
+# - só passam GET /api/v1/models e POST /api/v1/chat/completions, sempre para
+#   https://openrouter.ai, com TLS verificado; o resto recebe 403;
+# - a chave é injetada aqui; o Authorization que o cliente mandar é substituído;
+# - o log não registra cabeçalhos nem query string, então a chave não aparece nele.
+
+log_format ponte '$remote_addr "$request_method $uri" $status $body_bytes_sent ${request_time}s';
+
+server {
+    listen 8080;
+    server_name _;
+    access_log /dev/stdout ponte;
+    server_tokens off;
+    client_max_body_size 1m;
+
+    # Herdado pelos locations que repassam ao OpenRouter.
+    proxy_http_version 1.1;
+    proxy_set_header Host openrouter.ai;
+    proxy_set_header Connection "";
+    proxy_set_header Authorization "Bearer ${OPENROUTER_API_KEY}";
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header X-Real-IP "";
+    proxy_ssl_server_name on;
+    proxy_ssl_name openrouter.ai;
+    proxy_ssl_verify on;
+    proxy_ssl_verify_depth 3;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    # Respostas em streaming passam direto; chamadas de LLM podem demorar.
+    proxy_buffering off;
+    proxy_read_timeout 180s;
+
+    location = /saude {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location = /api/v1/models {
+        limit_except GET { deny all; }
+        proxy_pass https://openrouter.ai;
+    }
+
+    location = /api/v1/chat/completions {
+        limit_except POST { deny all; }
+        proxy_pass https://openrouter.ai;
+    }
+
+    location / {
+        default_type application/json;
+        return 403 '{"erro": "destino recusado: a ponte só repassa /api/v1/models e /api/v1/chat/completions ao OpenRouter"}\n';
+    }
+}

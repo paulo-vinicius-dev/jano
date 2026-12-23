@@ -41,3 +41,11 @@ def test_settings_funciona_sem_o_banco_configurado(monkeypatch: pytest.MonkeyPat
     settings = Settings(_env_file=None)
     assert settings.postgres_port == 5433
     assert settings.postgres_password is None
+
+
+def test_url_do_openrouter_aponta_para_a_ponte_por_configuracao(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "chave-falsa")
+    monkeypatch.setenv("OPENROUTER_BASE_URL", "http://ponte-llm:8080/api/v1")
+    assert Settings(_env_file=None).openrouter_base_url == "http://ponte-llm:8080/api/v1"

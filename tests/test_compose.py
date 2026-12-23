@@ -1,4 +1,4 @@
-"""Ambiente Docker Compose (issues #25 e #26; ADR-023, ADR-025 e ADR-026).
+"""Ambiente Docker Compose (issues #25 a #27; ADR-023, ADR-025, ADR-026 e ADR-027).
 
 Os testes de configuração só precisam do ``docker compose`` instalado. Os testes marcados
 com ``integracao`` sobem o ambiente (banco, migração e alvo) e ficam fora do ``pytest``
@@ -33,7 +33,14 @@ TAG_COM_VERSAO = re.compile(r"\d+\.\d+")
 SENHA_TESTE = "senha-descartavel-dos-testes"
 PORTA_TESTE = 55433
 PROJETO_TESTE = "jano-teste"
-ENV = {**os.environ, "POSTGRES_PASSWORD": SENHA_TESTE, "POSTGRES_PORT": str(PORTA_TESTE)}
+# Chave falsa: a ponte injeta essa chave, e GET /api/v1/models funciona mesmo assim.
+CHAVE_TESTE = "sk-or-v1-chave-falsa-dos-testes-do-jano"
+ENV = {
+    **os.environ,
+    "POSTGRES_PASSWORD": SENHA_TESTE,
+    "POSTGRES_PORT": str(PORTA_TESTE),
+    "OPENROUTER_API_KEY": CHAVE_TESTE,
+}
 
 pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="docker não instalado")
 
@@ -95,7 +102,7 @@ def test_rede_internal_sem_saida(config: dict[str, Any]) -> None:
         assert list(config["services"][alvo]["networks"]) == ["internal"]
 
 
-@pytest.mark.parametrize("alvo", ALVOS)
+@pytest.mark.parametrize("alvo", [*ALVOS, "ponte-llm"])
 def test_alvo_endurecido(config: dict[str, Any], alvo: str) -> None:
     servico = config["services"][alvo]
     assert servico.get("user"), "alvo precisa de usuário explícito"
@@ -113,6 +120,25 @@ def test_banco_fora_da_rede_internal_e_so_no_localhost(config: dict[str, Any]) -
     assert config["networks"]["controle"].get("internal") is not True
     assert [p["host_ip"] for p in banco["ports"]] == ["127.0.0.1"]
     assert all(v["type"] == "volume" for v in banco["volumes"]), "dados só em volume nomeado"
+
+
+def test_ponte_e_a_unica_saida_da_rede_internal(config: dict[str, Any]) -> None:
+    servicos = config["services"]
+    assert sorted(servicos["ponte-llm"]["networks"]) == ["internal", "saida"]
+    assert config["networks"]["saida"].get("internal") is not True
+    na_saida = sorted(nome for nome, s in servicos.items() if "saida" in s.get("networks", {}))
+    assert na_saida == ["ponte-llm"]
+    com_saida = {"saida", "controle"}
+    for nome, servico in servicos.items():
+        redes = set(servico.get("networks", {}))
+        if "internal" in redes and nome != "ponte-llm":
+            assert not redes & com_saida, f"{nome} está na internal e numa rede com saída"
+
+
+def test_chave_da_api_so_na_ponte(config: dict[str, Any]) -> None:
+    for nome, servico in config["services"].items():
+        if nome != "ponte-llm":
+            assert "OPENROUTER_API_KEY" not in servico.get("environment", {}), nome
 
 
 def test_migracao_espera_o_banco_saudavel(config: dict[str, Any]) -> None:
@@ -210,6 +236,40 @@ def test_rede_internal_nao_alcanca_a_internet_nem_o_banco(ambiente: str) -> None
     assert resultado.returncode == 0, resultado.stdout + resultado.stderr
     verificacoes = json.loads(resultado.stdout)
     assert all(item["ok"] for item in verificacoes.values()), verificacoes
+
+
+@pytest.mark.integracao
+def test_openrouter_client_usa_a_ponte_so_por_configuracao(
+    ambiente: str, config: dict[str, Any]
+) -> None:
+    # Cliente sem a chave real, só com a URL base no Settings: a ponte injeta a chave.
+    codigo = (
+        "from jano.config import Settings\n"
+        "from jano.llm.openrouter import OpenRouterClient\n"
+        "s = Settings()\n"
+        "with OpenRouterClient(s.openrouter_api_key, base_url=s.openrouter_base_url) as c:\n"
+        "    print(len(c.list_models()))\n"
+    )
+    resultado = subprocess.run(
+        [
+            "docker", "run", "--rm", "--network", f"{ambiente}_internal",
+            "-e", "OPENROUTER_BASE_URL=http://ponte-llm:8080/api/v1",
+            "-e", "OPENROUTER_API_KEY=o-cliente-nao-tem-a-chave",
+            config["services"]["migracoes"]["image"], "python", "-c", codigo,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )  # fmt: skip
+    assert resultado.returncode == 0, resultado.stderr
+    assert int(resultado.stdout.strip()) > 0
+
+
+@pytest.mark.integracao
+def test_chave_nao_aparece_nos_logs_da_ponte(ambiente: str) -> None:
+    logs = _compose("-p", ambiente, "logs", "ponte-llm").stdout
+    assert '"GET /api/v1/models" 200' in logs, logs[-2000:]
+    assert CHAVE_TESTE not in logs
 
 
 @pytest.mark.integracao
