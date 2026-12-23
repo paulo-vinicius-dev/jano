@@ -52,3 +52,7 @@ warn_required_dynamic_aliases = true
 
 [tool.pytest.ini_options]
 pythonpath = ["scripts"]
+addopts = "-m 'not integracao'"
+markers = [
+    "integracao: precisa do Docker e sobe serviços do Compose (uv run pytest -m integracao)",
+]

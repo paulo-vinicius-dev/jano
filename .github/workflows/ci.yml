@@ -33,6 +33,9 @@ jobs:
       - name: Testes (pytest)
         run: uv run pytest
 
+      - name: Isolamento da rede (pytest -m integracao)
+        run: uv run --locked --no-sync pytest -m integracao
+
       - name: Cenários (jano scenarios validate)
         run: uv run --locked --no-sync jano scenarios validate
 
