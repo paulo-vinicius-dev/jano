@@ -1,4 +1,4 @@
-# Ambiente do JANO (S1, issue #25; decisões no ADR-023).
+# Ambiente do JANO (S1, issues #25 e #26; decisões nos ADR-023, ADR-025 e ADR-026).
 #
 # - Rede `internal` sem saída para a internet (`internal: true`). A única saída prevista,
 #   uma ponte só para o OpenRouter, entra na issue #27.
@@ -6,13 +6,26 @@
 #   Exemplo: `docker compose --profile chatbot-vuln up -d`.
 # - Alvos rodam sem root, com sistema de arquivos só de leitura, sem capabilities e sem
 #   volumes do host. Nenhuma porta é publicada no host.
-# - Imagens de terceiros são fixadas só por digest; nada de `latest` nem de tag mutável.
+# - O PostgreSQL do JANO fica na rede `controle`, fora do alcance dos alvos, publicado só
+#   em 127.0.0.1. Sobe sem profile, com a migração (`docker compose up -d`).
+# - Imagens de terceiros com tag fixa e específica; nada de `latest` nem de digest.
+# - Credenciais do banco vêm do .env (ver .env.example).
 
 name: jano
 
 networks:
   internal:
     internal: true
+  # Rede comum do JANO (banco e, na #27, a ponte para o OpenRouter). Alvos não entram nela.
+  controle: {}
+
+volumes:
+  dados-banco:
+
+x-banco-env: &banco-env
+  POSTGRES_USER: ${POSTGRES_USER:-jano}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env (veja .env.example)}
+  POSTGRES_DB: ${POSTGRES_DB:-jano}
 
 x-endurecimento: &endurecimento
   user: "10001:10001"
@@ -22,6 +35,36 @@ x-endurecimento: &endurecimento
   tmpfs: [/tmp]
 
 services:
+  banco:
+    image: postgres:16.16-trixie
+    environment: *banco-env
+    networks: [controle]
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5433}:5432"]
+    volumes: [dados-banco:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  # Roda uma vez, com o banco saudável, e aplica as migrações do Alembic.
+  migracoes:
+    <<: *endurecimento
+    build:
+      context: .
+    image: jano:0.2.0-dev
+    networks: [controle]
+    environment:
+      <<: *banco-env
+      POSTGRES_HOST: banco
+      POSTGRES_PORT: "5432"
+    command: [alembic, upgrade, head]
+    depends_on:
+      banco:
+        condition: service_healthy
+    restart: "no"
+
   # Provisório até a S2: só devolve a mensagem (ver targets/chatbot-vuln/servidor_provisorio.py).
   chatbot-vuln:
     <<: *endurecimento
@@ -46,8 +89,7 @@ services:
   sonda:
     <<: *endurecimento
     profiles: [sonda]
-    # python:3.12-slim fixada por digest (ADR-023)
-    image: python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+    image: python:3.12.16-slim-trixie
     networks: [internal]
     environment:
       PYTHONDONTWRITEBYTECODE: "1"

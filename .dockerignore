@@ -1,0 +1,8 @@
+# Só o necessário para instalar o JANO; nada de .env, .venv, .git ou dados.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!alembic.ini
+!src/
+**/__pycache__
