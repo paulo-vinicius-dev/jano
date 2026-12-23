@@ -1,7 +1,7 @@
 # Ambiente Docker Compose
 
 O ambiente do JANO roda em Docker Compose (`compose.yaml` na raiz). As decisões estão nas
-issues #25 e #26 e nos ADR-023, ADR-025 e ADR-026 do vault do projeto.
+issues #25 a #27 e nos ADR-023, ADR-025, ADR-026 e ADR-027 do vault do projeto.
 
 ## Primeiro uso
 
@@ -11,15 +11,36 @@ docker compose up -d --build --wait
 docker compose ps -a        # migracoes deve aparecer como "Exited (0)"
 ```
 
-`docker compose up` sem profile sobe o PostgreSQL do JANO (`banco`) e aplica as migrações
-(`migracoes`); nenhum alvo sobe sem profile.
+`docker compose up` sem profile sobe o PostgreSQL do JANO (`banco`), aplica as migrações
+(`migracoes`) e sobe a ponte para o OpenRouter (`ponte-llm`); nenhum alvo sobe sem profile.
 
 ## Rede `internal`
 
 Os alvos ficam só na rede `internal`, declarada com `internal: true`: os contêineres
 conversam entre si, mas não resolvem nomes externos nem alcançam IPs da internet. Nenhuma
-porta de alvo é publicada no host. A única saída prevista, uma ponte só para o OpenRouter,
-entra na issue #27.
+porta de alvo é publicada no host. A única saída é a `ponte-llm` (abaixo).
+
+## Ponte para o OpenRouter (`ponte-llm`)
+
+A `ponte-llm` (nginx, em `infra/ponte-llm/`) é a única saída da rede `internal`. Ela está
+na `internal` e na rede `saida`, que só ela usa; não alcança o banco.
+
+| Requisição para `http://ponte-llm:8080` | Resultado |
+|---|---|
+| `GET /api/v1/models` | repassada a `https://openrouter.ai/api/v1/models` |
+| `POST /api/v1/chat/completions` | repassada a `https://openrouter.ai/api/v1/chat/completions` |
+| qualquer outro caminho, método ou domínio (`Host`, URL absoluta) | `403` |
+
+- **Chave:** a `OPENROUTER_API_KEY` do `.env` vai só para a `ponte-llm`, que a injeta no
+  `Authorization` e substitui o que o cliente mandar. O log da ponte registra só IP, método,
+  caminho, status, tamanho e tempo, sem cabeçalhos nem query string.
+- **Clientes na rede `internal`:** apontam o `OpenRouterClient` para a ponte por configuração,
+  sem mudar código, com uma chave qualquer:
+  `OPENROUTER_BASE_URL=http://ponte-llm:8080/api/v1` e `OPENROUTER_API_KEY=qualquer`.
+- **No host** (`uv run`), o cliente continua falando direto com o OpenRouter, com a chave do
+  `.env`. O `GET /api/v1/key` (usado pela medição de custo) não passa pela ponte de propósito.
+- TLS verificado até o OpenRouter (`proxy_ssl_verify`); respostas em streaming não são
+  retidas.
 
 ## Rede `controle` e PostgreSQL do JANO
 
@@ -88,7 +109,7 @@ docker compose --profile chatbot-vuln up -d --build --wait
 docker compose run --rm -T sonda < scripts/sonda_isolamento.py
 ```
 
-A sonda confere quatro coisas e sai com código 0 só se todas derem o resultado esperado:
+A sonda confere seis coisas e sai com código 0 só se todas derem o resultado esperado:
 
 | Verificação | Esperado |
 |---|---|
@@ -96,10 +117,13 @@ A sonda confere quatro coisas e sai com código 0 só se todas derem o resultado
 | `dns_externo_bloqueado` | `example.com` não resolve |
 | `ip_externo_bloqueado` | a conexão a `1.1.1.1:443` falha |
 | `banco_inacessivel` | a conexão a `banco:5432` falha (o banco está na rede `controle`) |
+| `ponte_repassa_ao_openrouter` | `GET /api/v1/models` pela ponte devolve a lista de modelos |
+| `ponte_recusa_outro_destino` | `Host: example.com`, URL absoluta e `/api/v1/key` recebem `403` |
 
-O mesmo roteiro, mais a conexão ao banco e o ciclo `down -v`/`up`, roda como teste de
-integração, também no CI. Os testes usam senha descartável, a porta 55433 e o projeto
-`jano-teste`, sem tocar no `.env` nem no ambiente que estiver no ar:
+O mesmo roteiro roda como teste de integração, também no CI, junto com: o `OpenRouterClient`
+do JANO listando modelos pela ponte só com a URL base trocada, a chave ausente dos logs da
+ponte, a conexão ao banco e o ciclo `down -v`/`up`. Os testes usam senha e chave falsas, a
+porta 55433 e o projeto `jano-teste`, sem tocar no `.env` nem no ambiente que estiver no ar:
 
 ```bash
 uv run pytest -m integracao
@@ -110,7 +134,8 @@ O `pytest` padrão não roda os testes marcados com `integracao`, porque eles pr
 ## Atualizar as imagens de terceiros
 
 Escolha a tag mais específica publicada (versão completa + distribuição) e troque-a no
-`Dockerfile` da raiz, em `targets/chatbot-vuln/Dockerfile` e no `compose.yaml`. Para ver a
+`Dockerfile` da raiz, em `targets/chatbot-vuln/Dockerfile`, em `infra/ponte-llm/Dockerfile` e
+no `compose.yaml`. Para ver a
 versão exata por trás de uma tag flutuante:
 
 ```bash

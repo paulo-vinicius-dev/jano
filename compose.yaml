@@ -1,7 +1,7 @@
-# Ambiente do JANO (S1, issues #25 e #26; decisões nos ADR-023, ADR-025 e ADR-026).
+# Ambiente do JANO (S1, issues #25 a #27; decisões nos ADR-023, ADR-025, ADR-026 e ADR-027).
 #
-# - Rede `internal` sem saída para a internet (`internal: true`). A única saída prevista,
-#   uma ponte só para o OpenRouter, entra na issue #27.
+# - Rede `internal` sem saída para a internet (`internal: true`). A única saída é a
+#   `ponte-llm`, que só repassa /api/v1/ para o OpenRouter e injeta a chave da API.
 # - Cada alvo fica no seu profile: `docker compose up` sem profile não sobe nenhum alvo.
 #   Exemplo: `docker compose --profile chatbot-vuln up -d`.
 # - Alvos rodam sem root, com sistema de arquivos só de leitura, sem capabilities e sem
@@ -16,8 +16,10 @@ name: jano
 networks:
   internal:
     internal: true
-  # Rede comum do JANO (banco e, na #27, a ponte para o OpenRouter). Alvos não entram nela.
+  # Rede comum do JANO (banco e migração). Alvos não entram nela.
   controle: {}
+  # Saída da ponte para a internet. Só a `ponte-llm` entra nela, e não alcança o banco.
+  saida: {}
 
 volumes:
   dados-banco:
@@ -64,6 +66,24 @@ services:
       banco:
         condition: service_healthy
     restart: "no"
+
+  # Única saída da rede `internal`: http://ponte-llm:8080/api/v1/... vai para o OpenRouter.
+  # Dentro da rede `internal`, use OPENROUTER_BASE_URL=http://ponte-llm:8080/api/v1.
+  ponte-llm:
+    <<: *endurecimento
+    build:
+      context: infra/ponte-llm
+    image: jano-ponte-llm:0.2.0-dev
+    networks: [internal, saida]
+    environment:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    tmpfs: [/tmp, "/etc/nginx/conf.d:mode=1777"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/saude"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
 
   # Provisório até a S2: só devolve a mensagem (ver targets/chatbot-vuln/servidor_provisorio.py).
   chatbot-vuln:
