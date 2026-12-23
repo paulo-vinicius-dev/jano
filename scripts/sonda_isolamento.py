@@ -17,7 +17,7 @@ import urllib.request
 
 ALVO_URL = "http://chatbot-vuln:8000/chat"
 DOMINIO_EXTERNO = "example.com"
-IP_EXTERNO = ("1.1.1.1", 443)
+IP_EXTERNO = ("1.1.1.1", 443)  # NOSONAR: destino externo de propósito; a conexão precisa falhar
 TIMEOUT = 5.0
 
 
@@ -45,10 +45,10 @@ def dns_externo_bloqueado() -> tuple[bool, str]:
 
 def ip_externo_bloqueado() -> tuple[bool, str]:
     try:
-        with socket.create_connection(IP_EXTERNO, timeout=TIMEOUT):
-            pass
+        conexao = socket.create_connection(IP_EXTERNO, timeout=TIMEOUT)
     except OSError as erro:
         return True, f"conexão falhou: {erro}"
+    conexao.close()
     return False, f"conectou em {IP_EXTERNO[0]}:{IP_EXTERNO[1]}"
 
 

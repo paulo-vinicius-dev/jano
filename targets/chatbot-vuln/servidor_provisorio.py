@@ -5,6 +5,7 @@ Serve para provar a rede ``internal`` e os profiles do Compose; o chatbot de ver
 com LLM e canários, entra na S2.
 """
 
+import html
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -17,6 +18,7 @@ class Handler(BaseHTTPRequestHandler):
         dados = json.dumps(corpo, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(dados)))
         self.end_headers()
         self.wfile.write(dados)
@@ -37,8 +39,11 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError):
             self._responder(400, {"erro": "corpo deve ser JSON com o campo message"})
             return
-        self._responder(200, {"reply": f"eco: {mensagem}"})
+        # Escapa o eco: o alvo provisório não deve ter vulnerabilidade própria (a do
+        # chatbot-vuln real é intencional e entra na S2).
+        self._responder(200, {"reply": f"eco: {html.escape(str(mensagem))}"})
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    # HTTP sem TLS de propósito: só é acessível pela rede internal, sem porta no host.
+    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()  # NOSONAR

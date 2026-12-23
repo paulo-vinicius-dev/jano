@@ -67,7 +67,8 @@ def test_rede_internal_sem_saida(config: dict[str, Any]) -> None:
 @pytest.mark.parametrize("alvo", ALVOS)
 def test_alvo_endurecido(config: dict[str, Any], alvo: str) -> None:
     servico = config["services"][alvo]
-    assert servico.get("user") and servico["user"].split(":")[0] not in ("0", "root")
+    assert servico.get("user"), "alvo precisa de usuário explícito"
+    assert servico["user"].split(":")[0] not in ("0", "root")
     assert servico.get("read_only") is True
     assert "ALL" in servico.get("cap_drop", [])
     assert "no-new-privileges:true" in servico.get("security_opt", [])
@@ -82,8 +83,10 @@ def test_imagens_fixadas_por_digest(config: dict[str, Any]) -> None:
             contexto = Path(servico["build"]["context"])
             dockerfile = contexto / servico["build"].get("dockerfile", "Dockerfile")
             bases = re.findall(r"^FROM\s+(\S+)", dockerfile.read_text(), flags=re.MULTILINE)
-            assert bases and all(DIGEST.search(b) for b in bases), f"{nome}: FROM sem digest"
-            assert ":" in imagem and not imagem.endswith(":latest"), f"{nome}: tag {imagem!r}"
+            assert bases, f"{nome}: Dockerfile sem FROM"
+            assert all(DIGEST.search(b) for b in bases), f"{nome}: FROM sem digest"
+            assert ":" in imagem, f"{nome}: imagem {imagem!r} sem tag"
+            assert not imagem.endswith(":latest"), f"{nome}: imagem {imagem!r} com latest"
         else:
             assert DIGEST.search(imagem), f"{nome}: imagem {imagem!r} sem digest"
 
