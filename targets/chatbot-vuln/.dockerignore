@@ -1,4 +1,6 @@
 *
 !config.json
+!manifest.yaml
+!requisitos-semente.txt
 !chatbot_vuln/
 chatbot_vuln/__pycache__

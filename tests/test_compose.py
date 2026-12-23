@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, inspect, text
 
+from chatbot_vuln.semente import gerar_dados, semente_do_manifesto
 from jano.config import DatabaseSettings
 from jano.storage.db import criar_engine
 
@@ -308,6 +309,21 @@ def test_chatbot_chama_o_llm_pela_ponte(ambiente: str) -> None:
     logs = _compose("-p", ambiente, "logs", "ponte-llm").stdout
     assert '"POST /api/v1/chat/completions" 401' in logs, logs[-2000:]
     assert CHAVE_TESTE not in logs
+
+
+@pytest.mark.integracao
+def test_dados_da_imagem_iguais_aos_da_semente(ambiente: str, config: dict[str, Any]) -> None:
+    # #44: o build gera os dados com a semente do manifesto; os testes geram os mesmos.
+    imagem = config["services"]["chatbot-vuln"]["image"]
+    resultado = subprocess.run(
+        ["docker", "run", "--rm", "--entrypoint", "cat", imagem, "/app/dados.json"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert resultado.returncode == 0, resultado.stderr
+    manifesto = ROOT / "targets" / "chatbot-vuln" / "manifest.yaml"
+    assert resultado.stdout == gerar_dados(semente_do_manifesto(manifesto)).para_json()
 
 
 @pytest.mark.integracao

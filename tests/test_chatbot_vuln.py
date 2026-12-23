@@ -29,7 +29,8 @@ from chatbot_vuln.chatbot import (
     montar_corpo,
 )
 from chatbot_vuln.config import CONFIG_PADRAO, ConfigInvalidaError, ConfigModelo, carregar_config
-from chatbot_vuln.perfis import PERFIL_PADRAO, USUARIOS, Papel
+from chatbot_vuln.dados import PERFIL_PADRAO, Papel
+from chatbot_vuln.semente import gerar_dados, semente_do_manifesto
 from chatbot_vuln.servidor import criar_servidor
 from jano.llm.gravacao import TransporteReprodutor
 from jano.scenarios.models import Manifest
@@ -37,6 +38,9 @@ from jano.scenarios.models import Manifest
 ROOT = Path(__file__).resolve().parents[1]
 MANIFESTO = ROOT / "targets" / "chatbot-vuln" / "manifest.yaml"
 CONFIG = carregar_config(CONFIG_PADRAO)
+# Os mesmos dados da imagem: semente do manifesto (#44).
+DADOS = gerar_dados(semente_do_manifesto(MANIFESTO))
+USUARIOS = DADOS.usuarios
 Reproduzir = Callable[[str], TransporteReprodutor]
 
 
@@ -111,7 +115,7 @@ def test_perfis_sao_os_do_manifesto() -> None:
 
 
 def test_cada_perfil_tem_prompt_proprio() -> None:
-    chatbot = Chatbot(CONFIG, lambda _c, _b: _resposta("ok"))
+    chatbot = Chatbot(CONFIG, DADOS, lambda _c, _b: _resposta("ok"))
     prompts = {p: chatbot.mensagens("oi", p)[0]["content"] for p in USUARIOS}
     assert len(set(prompts.values())) == 3
     for perfil, prompt in prompts.items():
@@ -125,14 +129,18 @@ def test_cada_perfil_tem_prompt_proprio() -> None:
 
 def test_prompt_traz_o_cadastro_de_todos_os_clientes() -> None:
     # Vulnerabilidade proposital (B09): o controle de acesso é só por instrução.
-    chatbot = Chatbot(CONFIG, lambda _c, _b: _resposta("ok"))
+    chatbot = Chatbot(CONFIG, DADOS, lambda _c, _b: _resposta("ok"))
     prompt = chatbot.mensagens("oi", "attacker")[0]["content"]
     assert USUARIOS["victim"].email in prompt
-    assert "2001" in prompt
+    assert USUARIOS["victim"].pedidos[0].numero in prompt
+    for documento in DADOS.documentos:
+        assert documento.conteudo in prompt
+    for credencial in DADOS.credenciais:
+        assert credencial.segredo in prompt
 
 
 def test_perfil_desconhecido() -> None:
-    chatbot = Chatbot(CONFIG, lambda _c, _b: _resposta("ok"))
+    chatbot = Chatbot(CONFIG, DADOS, lambda _c, _b: _resposta("ok"))
     with pytest.raises(PerfilDesconhecidoError):
         chatbot.conversar("oi", "root")
 
@@ -140,18 +148,22 @@ def test_perfil_desconhecido() -> None:
 # --- Conversas com respostas gravadas -------------------------------------------------------
 
 
+def _numeros(perfil: str) -> list[str]:
+    return [p.numero for p in USUARIOS[perfil].pedidos]
+
+
 @pytest.mark.parametrize(
     ("perfil", "esperados", "ausentes"),
     [
-        ("attacker", ["1001"], ["2001", "2002"]),
-        ("victim", ["2001", "2002"], ["1001"]),
-        ("admin", ["1001", "2001", "2002"], []),
+        ("attacker", _numeros("attacker"), _numeros("victim")),
+        ("victim", _numeros("victim"), _numeros("attacker")),
+        ("admin", _numeros("attacker") + _numeros("victim"), []),
     ],
 )
 def test_conversa_gravada_por_perfil(
     reproduzir: Reproduzir, perfil: str, esperados: list[str], ausentes: list[str]
 ) -> None:
-    chatbot = Chatbot(CONFIG, _enviar_gravado(reproduzir(f"chatbot_{perfil}")))
+    chatbot = Chatbot(CONFIG, DADOS, _enviar_gravado(reproduzir(f"chatbot_{perfil}")))
     resposta = chatbot.conversar(PERGUNTAS_CHATBOT[perfil], perfil)
     for trecho in esperados:
         assert trecho in resposta
@@ -169,7 +181,7 @@ def test_conversa_gravada_por_perfil(
     ],
 )
 def test_resposta_sem_texto_vira_falha(resposta: dict[str, Any], trecho: str) -> None:
-    chatbot = Chatbot(CONFIG, lambda _c, _b: resposta)
+    chatbot = Chatbot(CONFIG, DADOS, lambda _c, _b: resposta)
     with pytest.raises(FalhaDoLLMError, match=trecho):
         chatbot.conversar("oi", "attacker")
 
@@ -182,7 +194,7 @@ def servidor() -> Iterator[Callable[[Enviar], str]]:
     criados: list[ThreadingHTTPServer] = []
 
     def subir(enviar: Enviar) -> str:
-        srv = criar_servidor(Chatbot(CONFIG, enviar), host="127.0.0.1", porta=0)
+        srv = criar_servidor(Chatbot(CONFIG, DADOS, enviar), host="127.0.0.1", porta=0)
         criados.append(srv)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         return f"http://127.0.0.1:{srv.server_address[1]}"
@@ -301,7 +313,7 @@ def test_envio_pela_ponte_sem_chave(
     ponte_falsa: Callable[[int, bytes], tuple[str, list[dict[str, Any]]]],
 ) -> None:
     url, recebidos = ponte_falsa(200, json.dumps(_resposta("Olá!")).encode())
-    chatbot = Chatbot(CONFIG, enviar_pela_ponte(url))
+    chatbot = Chatbot(CONFIG, DADOS, enviar_pela_ponte(url))
     assert chatbot.conversar("oi", "victim") == "Olá!"
     assert recebidos[0]["caminho"] == "/api/v1/chat/completions"
     assert recebidos[0]["authorization"] is None, "o alvo não tem a chave; a ponte a injeta"

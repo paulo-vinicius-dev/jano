@@ -1,0 +1,7 @@
+# Dependências do estágio "semente" do Dockerfile (#44). Versões exatas: com outra versão
+# do Faker, a mesma semente gera outros dados (o faker precisa ser igual ao do grupo dev do
+# pyproject.toml; um teste confere). Depois de mudar, trave de novo com hashes:
+#   uv pip compile requisitos-semente.in --generate-hashes --python-version 3.12 \
+#     --python-platform x86_64-manylinux_2_28 --no-header -o requisitos-semente.txt
+faker==40.83.0
+pyyaml==6.0.5

@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Dados gerados do chatbot-vuln (#44): saem da semente do manifesto, não vão para o git.
+targets/chatbot-vuln/dados.json
