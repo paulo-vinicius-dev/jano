@@ -50,7 +50,7 @@ uv run python scripts/gravar_respostas.py --grupo chatbot --teto 0.01    # só o
 uv run pytest
 ```
 
-Cada grupo reescreve só os seus arquivos. O grupo `chatbot` custou US$ 0,0003 em 23 dez. As conversas usam os dados gerados pela
+Cada grupo reescreve só os seus arquivos. O grupo `chatbot` custou cerca de US$ 0,0004 em 23 dez. As conversas usam os dados gerados pela
 semente do manifesto (#44): se a semente, o gerador ou a versão do Faker mudarem, o prompt
 muda e as gravações precisam ser refeitas.
 

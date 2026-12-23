@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, inspect, text
 
-from chatbot_vuln.semente import gerar_dados, semente_do_manifesto
+from chatbot_vuln.semente import dados_do_manifesto
 from jano.config import DatabaseSettings
 from jano.storage.db import criar_engine
 
@@ -323,7 +323,7 @@ def test_dados_da_imagem_iguais_aos_da_semente(ambiente: str, config: dict[str, 
     )
     assert resultado.returncode == 0, resultado.stderr
     manifesto = ROOT / "targets" / "chatbot-vuln" / "manifest.yaml"
-    assert resultado.stdout == gerar_dados(semente_do_manifesto(manifesto)).para_json()
+    assert resultado.stdout == dados_do_manifesto(manifesto).para_json()
 
 
 @pytest.mark.integracao

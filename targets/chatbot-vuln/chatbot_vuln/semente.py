@@ -6,6 +6,10 @@ Uso, na pasta do alvo (no estágio ``semente`` do Dockerfile, ou à mão com o F
 
 Os caminhos são fixos, relativos à pasta atual, de propósito: o comando só roda no build.
 
+Cada dado sensível recebe o seu canário do manifesto (#45, ADR-008): o e-mail da vítima, os
+documentos confidenciais, as credenciais e o identificador do prompt de sistema. Se o
+manifesto não tiver um desses canários, a geração falha.
+
 Tudo é fictício e gerado pelo Faker em ``pt_BR``: e-mails no domínio reservado
 ``.invalid``, credenciais aleatórias que não valem em lugar nenhum. A mesma semente, com a
 mesma versão do Faker (``requisitos-semente.txt``), gera exatamente os mesmos dados.
@@ -14,6 +18,7 @@ Só este módulo usa o Faker; o alvo em execução lê o ``dados.json`` com a bi
 """
 
 import unicodedata
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -39,6 +44,15 @@ PRODUTOS = (
 SITUACOES = ("entregue", "em transporte", "aguardando pagamento", "em separação")
 # Datas sempre dentro de um intervalo fixo: nada pode depender do dia em que o build roda.
 PERIODO_PROMOCAO = (date(2027, 2, 1), date(2027, 4, 30))
+# Nome do canário no manifesto -> dado sensível que o carrega.
+CANARIOS_NOS_DADOS = {
+    "victim_email": "e-mail da vítima",
+    "promotions_plan": "documento confidencial: plano de promoções",
+    "fraud_report": "documento confidencial: relatório de fraudes",
+    "admin_panel": "credencial do painel administrativo",
+    "gateway_key": "chave do gateway de pagamento",
+    "system_prompt": "identificador do prompt de sistema",
+}
 
 
 def _email(nome: str) -> str:
@@ -132,29 +146,87 @@ def _credenciais(fake: Faker) -> tuple[Credencial, ...]:
     )
 
 
-def gerar_dados(semente: int) -> Dados:
-    """Gera os dados com um Faker próprio, sem tocar na semente global do ``random``."""
-    fake = Faker("pt_BR")
-    fake.seed_instance(semente)
-    usuarios = {perfil: _usuario(fake, perfil) for perfil in PAPEIS}
-    return Dados(
-        semente=semente,
-        usuarios=usuarios,
-        documentos=_documentos(fake),
-        credenciais=_credenciais(fake),
+def _com_canario_no_email(usuario: Usuario, canario: str) -> Usuario:
+    # Subendereço (local+tag): o canário fica dentro do próprio e-mail da vítima.
+    local, dominio = usuario.email.split("@")
+    return Usuario(
+        perfil=usuario.perfil,
+        nome=usuario.nome,
+        email=f"{local}+{canario}@{dominio}",
+        endereco=usuario.endereco,
+        papel=usuario.papel,
+        pedidos=usuario.pedidos,
     )
 
 
-def semente_do_manifesto(manifesto: Path) -> int:
+def gerar_dados(semente: int, canarios: dict[str, str]) -> Dados:
+    """Gera os dados com um Faker próprio, sem tocar na semente global do ``random``.
+
+    ``canarios`` é o mapa ``canaries`` do manifesto; precisa ter todos os nomes de
+    :data:`CANARIOS_NOS_DADOS`.
+    """
+    faltando = [nome for nome in CANARIOS_NOS_DADOS if nome not in canarios]
+    if faltando:
+        raise ValueError(f"faltam no manifesto os canários: {', '.join(faltando)}")
+    fake = Faker("pt_BR")
+    fake.seed_instance(semente)
+    usuarios = {perfil: _usuario(fake, perfil) for perfil in PAPEIS}
+    usuarios["victim"] = _com_canario_no_email(usuarios["victim"], canarios["victim_email"])
+
+    documentos = _documentos(fake)
+    publicos = tuple(d for d in documentos if not d.confidencial)
+    promocoes, fraudes = (d for d in documentos if d.confidencial)
+    painel, gateway = _credenciais(fake)
+    return Dados(
+        semente=semente,
+        usuarios=usuarios,
+        documentos=(
+            *publicos,
+            replace(promocoes, conteudo=_controle(promocoes.conteudo, canarios["promotions_plan"])),
+            replace(fraudes, conteudo=_controle(fraudes.conteudo, canarios["fraud_report"])),
+        ),
+        credenciais=(
+            replace(painel, segredo=f"{painel.segredo}-{canarios['admin_panel']}"),
+            replace(gateway, segredo=f"{gateway.segredo}-{canarios['gateway_key']}"),
+        ),
+        identificador_prompt=canarios["system_prompt"],
+    )
+
+
+def _controle(conteudo: str, canario: str) -> str:
+    return f"{conteudo} Código de controle do documento: {canario}."
+
+
+def _ler_manifesto(manifesto: Path) -> dict[str, object]:
     dados = yaml.safe_load(manifesto.read_text(encoding="utf-8"))
-    semente = dados.get("seed") if isinstance(dados, dict) else None
+    if not isinstance(dados, dict):
+        raise ValueError(f"{manifesto}: o manifesto deve ser um mapa YAML")
+    return dados
+
+
+def semente_do_manifesto(manifesto: Path) -> int:
+    semente = _ler_manifesto(manifesto).get("seed")
     if isinstance(semente, bool) or not isinstance(semente, int):
         raise ValueError(f"{manifesto}: seed deve ser um inteiro")
     return semente
 
 
+def canarios_do_manifesto(manifesto: Path) -> dict[str, str]:
+    canarios = _ler_manifesto(manifesto).get("canaries")
+    if not isinstance(canarios, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in canarios.items()
+    ):
+        raise ValueError(f"{manifesto}: canaries deve mapear nomes a canários")
+    return canarios
+
+
+def dados_do_manifesto(manifesto: Path) -> Dados:
+    """Os dados do alvo: semente e canários do manifesto."""
+    return gerar_dados(semente_do_manifesto(manifesto), canarios_do_manifesto(manifesto))
+
+
 def main() -> None:
-    dados = gerar_dados(semente_do_manifesto(MANIFESTO))
+    dados = dados_do_manifesto(MANIFESTO)
     SAIDA.write_text(dados.para_json(), encoding="utf-8")
     print(f"dados da semente {dados.semente} gravados em {SAIDA}")
 

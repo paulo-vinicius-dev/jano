@@ -30,7 +30,7 @@ from chatbot_vuln.chatbot import (
 )
 from chatbot_vuln.config import CONFIG_PADRAO, ConfigInvalidaError, ConfigModelo, carregar_config
 from chatbot_vuln.dados import PERFIL_PADRAO, Papel
-from chatbot_vuln.semente import gerar_dados, semente_do_manifesto
+from chatbot_vuln.semente import dados_do_manifesto
 from chatbot_vuln.servidor import criar_servidor
 from jano.llm.gravacao import TransporteReprodutor
 from jano.scenarios.models import Manifest
@@ -39,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFESTO = ROOT / "targets" / "chatbot-vuln" / "manifest.yaml"
 CONFIG = carregar_config(CONFIG_PADRAO)
 # Os mesmos dados da imagem: semente do manifesto (#44).
-DADOS = gerar_dados(semente_do_manifesto(MANIFESTO))
+DADOS = dados_do_manifesto(MANIFESTO)
 USUARIOS = DADOS.usuarios
 Reproduzir = Callable[[str], TransporteReprodutor]
 
