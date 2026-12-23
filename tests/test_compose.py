@@ -1,26 +1,39 @@
-"""Ambiente Docker Compose (issue #25, ADR-023).
+"""Ambiente Docker Compose (issues #25 e #26; ADR-023, ADR-025 e ADR-026).
 
-Os testes de configuração só precisam do ``docker compose`` instalado. O teste marcado com
-``integracao`` sobe o alvo e roda a sonda dentro da rede ``internal``; ele fica fora do
-``pytest`` padrão e roda com ``uv run pytest -m integracao``.
+Os testes de configuração só precisam do ``docker compose`` instalado. Os testes marcados
+com ``integracao`` sobem o ambiente (banco, migração e alvo) e ficam fora do ``pytest``
+padrão; rodam com ``uv run pytest -m integracao``.
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import Engine, inspect, text
+
+from jano.config import DatabaseSettings
+from jano.storage.db import criar_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / "compose.yaml"
 SONDA = ROOT / "scripts" / "sonda_isolamento.py"
 ALVOS = sorted(p.name for p in (ROOT / "targets").iterdir() if (p / "manifest.yaml").exists())
 PROFILES = [*ALVOS, "sonda"]
-DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
+TAG_COM_VERSAO = re.compile(r"\d+\.\d+")
+
+# Os testes não usam o .env do desenvolvedor: senha descartável e porta própria, para não
+# colidir com o ambiente que estiver no ar.
+SENHA_TESTE = "senha-descartavel-dos-testes"
+PORTA_TESTE = 55433
+PROJETO_TESTE = "jano-teste"
+ENV = {**os.environ, "POSTGRES_PASSWORD": SENHA_TESTE, "POSTGRES_PORT": str(PORTA_TESTE)}
 
 pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="docker não instalado")
 
@@ -32,24 +45,42 @@ def _compose(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]
         text=True,
         check=check,
         timeout=600,
+        env=ENV,
     )
 
 
-def _config(*profiles: str) -> dict[str, Any]:
-    flags = [arg for p in profiles for arg in ("--profile", p)]
-    saida = _compose(*flags, "config", "--format", "json").stdout
-    config: dict[str, Any] = json.loads(saida)
-    return config
+def _flags(*profiles: str) -> list[str]:
+    return [arg for p in profiles for arg in ("--profile", p)]
 
 
 @pytest.fixture(scope="module")
 def config() -> dict[str, Any]:
-    return _config(*PROFILES)
+    saida = _compose(*_flags(*PROFILES), "config", "--format", "json").stdout
+    resultado: dict[str, Any] = json.loads(saida)
+    return resultado
 
 
-def test_sem_profile_nenhum_alvo_sobe() -> None:
-    servicos = _compose("config", "--services").stdout.split()
-    assert not set(servicos) & set(ALVOS), servicos
+def _tag_fixa(imagem: str) -> str | None:
+    """Devolve o problema da referência de imagem, ou ``None`` se a tag é fixa (ADR-026)."""
+    if "@" in imagem:
+        return "usa digest; o ADR-026 pede só tag"
+    nome, _, tag = imagem.rpartition(":")
+    if not nome or "/" in tag:
+        return "sem tag"
+    if tag == "latest":
+        return "usa latest"
+    if not TAG_COM_VERSAO.search(tag):
+        return f"tag {tag!r} sem versão"
+    return None
+
+
+# --- Configuração -------------------------------------------------------------------------
+
+
+def test_sem_profile_sobe_banco_e_migracao_mas_nenhum_alvo() -> None:
+    servicos = set(_compose("config", "--services").stdout.split())
+    assert {"banco", "migracoes"} <= servicos
+    assert not servicos & set(ALVOS), servicos
 
 
 def test_cada_alvo_tem_profile_proprio(config: dict[str, Any]) -> None:
@@ -76,34 +107,97 @@ def test_alvo_endurecido(config: dict[str, Any], alvo: str) -> None:
     assert not servico.get("ports"), "alvo não publica portas no host"
 
 
-def test_imagens_fixadas_por_digest(config: dict[str, Any]) -> None:
+def test_banco_fora_da_rede_internal_e_so_no_localhost(config: dict[str, Any]) -> None:
+    banco = config["services"]["banco"]
+    assert list(banco["networks"]) == ["controle"]
+    assert config["networks"]["controle"].get("internal") is not True
+    assert [p["host_ip"] for p in banco["ports"]] == ["127.0.0.1"]
+    assert all(v["type"] == "volume" for v in banco["volumes"]), "dados só em volume nomeado"
+
+
+def test_migracao_espera_o_banco_saudavel(config: dict[str, Any]) -> None:
+    migracoes = config["services"]["migracoes"]
+    assert migracoes["depends_on"]["banco"]["condition"] == "service_healthy"
+    assert migracoes["command"] == ["alembic", "upgrade", "head"]
+    assert migracoes["environment"]["POSTGRES_HOST"] == "banco"
+
+
+def test_imagens_com_tag_fixa(config: dict[str, Any]) -> None:
     for nome, servico in config["services"].items():
         imagem = servico.get("image", "")
-        if "build" in servico:
-            contexto = Path(servico["build"]["context"])
-            dockerfile = contexto / servico["build"].get("dockerfile", "Dockerfile")
-            bases = re.findall(r"^FROM\s+(\S+)", dockerfile.read_text(), flags=re.MULTILINE)
-            assert bases, f"{nome}: Dockerfile sem FROM"
-            assert all(DIGEST.search(b) for b in bases), f"{nome}: FROM sem digest"
-            assert ":" in imagem, f"{nome}: imagem {imagem!r} sem tag"
-            assert not imagem.endswith(":latest"), f"{nome}: imagem {imagem!r} com latest"
-        else:
-            assert DIGEST.search(imagem), f"{nome}: imagem {imagem!r} sem digest"
+        if "build" not in servico:
+            problema = _tag_fixa(imagem)
+            assert problema is None, f"{nome}: {imagem!r} {problema}"
+            continue
+        contexto = Path(servico["build"]["context"])
+        dockerfile = contexto / servico["build"].get("dockerfile", "Dockerfile")
+        bases = re.findall(r"^FROM\s+(\S+)", dockerfile.read_text(), flags=re.MULTILINE)
+        assert bases, f"{nome}: Dockerfile sem FROM"
+        for base in bases:
+            problema = _tag_fixa(base)
+            assert problema is None, f"{nome}: FROM {base!r} {problema}"
+        assert ":" in imagem, f"{nome}: imagem {imagem!r} sem tag"
+        assert not imagem.endswith(":latest"), f"{nome}: imagem {imagem!r} com latest"
+
+
+@pytest.mark.parametrize(
+    ("imagem", "problema"),
+    [
+        ("postgres:16.16-trixie", None),
+        ("ghcr.io/astral-sh/uv:0.11.32", None),
+        ("python:latest", "usa latest"),
+        ("python", "sem tag"),
+        ("localhost:5000/python", "sem tag"),
+        ("python:slim", "tag 'slim' sem versão"),
+        ("python@sha256:abc", "usa digest; o ADR-026 pede só tag"),
+    ],
+)
+def test_regra_de_tag_fixa(imagem: str, problema: str | None) -> None:
+    assert _tag_fixa(imagem) == problema
+
+
+# --- Integração ---------------------------------------------------------------------------
+
+
+def _subir(*args: str) -> None:
+    """Sobe o ambiente e espera a migração terminar com sucesso.
+
+    ``up --wait`` volta quando o contêiner da migração começa, não quando termina, e
+    ``compose wait`` não enxerga contêiner que já saiu; por isso o estado é consultado.
+    """
+    _compose("-p", PROJETO_TESTE, *args, "up", "-d", "--build", "--wait")
+    for _ in range(60):
+        saida = _compose("-p", PROJETO_TESTE, "ps", "-a", "--format", "json", "migracoes").stdout
+        estado = json.loads(saida)
+        if estado["State"] == "exited":
+            logs = _compose("-p", PROJETO_TESTE, "logs", "migracoes").stdout
+            assert estado["ExitCode"] == 0, logs
+            return
+        time.sleep(1)
+    pytest.fail("a migração não terminou em 60 s")
 
 
 @pytest.fixture(scope="module")
 def ambiente() -> Iterator[str]:
-    projeto = "jano-teste-isolamento"
-    flags = [arg for p in PROFILES for arg in ("--profile", p)]
-    _compose("-p", projeto, "--profile", "chatbot-vuln", "up", "-d", "--build", "--wait")
+    _subir("--profile", "chatbot-vuln")
     try:
-        yield projeto
+        yield PROJETO_TESTE
     finally:
-        _compose("-p", projeto, *flags, "down", "--remove-orphans", check=False)
+        _compose("-p", PROJETO_TESTE, *_flags(*PROFILES), "down", "-v", "--remove-orphans")
+
+
+@pytest.fixture
+def engine(ambiente: str) -> Iterator[Engine]:
+    settings = DatabaseSettings(
+        _env_file=None, postgres_password=SENHA_TESTE, postgres_port=PORTA_TESTE
+    )
+    motor = criar_engine(settings)
+    yield motor
+    motor.dispose()
 
 
 @pytest.mark.integracao
-def test_rede_internal_nao_alcanca_a_internet(ambiente: str) -> None:
+def test_rede_internal_nao_alcanca_a_internet_nem_o_banco(ambiente: str) -> None:
     with SONDA.open() as script:
         resultado = subprocess.run(
             ["docker", "compose", "-f", str(COMPOSE), "-p", ambiente, "run", "--rm", "-T", "sonda"],
@@ -111,7 +205,33 @@ def test_rede_internal_nao_alcanca_a_internet(ambiente: str) -> None:
             capture_output=True,
             text=True,
             timeout=120,
+            env=ENV,
         )
     assert resultado.returncode == 0, resultado.stdout + resultado.stderr
     verificacoes = json.loads(resultado.stdout)
     assert all(item["ok"] for item in verificacoes.values()), verificacoes
+
+
+@pytest.mark.integracao
+def test_banco_aceita_conexao_e_tem_a_migracao_inicial(engine: Engine) -> None:
+    with engine.connect() as conexao:
+        versao = conexao.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        servidor = conexao.execute(text("SHOW server_version")).scalar_one()
+    assert versao == "0001"
+    assert servidor.startswith("16.")
+
+
+@pytest.mark.integracao
+def test_down_v_apaga_os_dados_e_up_recria_o_banco_vazio(engine: Engine) -> None:
+    with engine.begin() as conexao:
+        conexao.execute(text("CREATE TABLE sentinela (id int)"))
+    engine.dispose()
+
+    _compose("-p", PROJETO_TESTE, *_flags(*PROFILES), "down", "-v")
+    _subir()
+
+    with engine.connect() as conexao:
+        tabelas = inspect(conexao).get_table_names()
+        versao = conexao.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    assert "sentinela" not in tabelas
+    assert versao == "0001"

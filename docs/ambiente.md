@@ -1,14 +1,55 @@
 # Ambiente Docker Compose
 
-O ambiente do JANO roda em Docker Compose (`compose.yaml` na raiz). As decisões estão na
-issue #25 e no ADR-023 do vault do projeto.
+O ambiente do JANO roda em Docker Compose (`compose.yaml` na raiz). As decisões estão nas
+issues #25 e #26 e nos ADR-023, ADR-025 e ADR-026 do vault do projeto.
+
+## Primeiro uso
+
+```bash
+cp .env.example .env        # e troque POSTGRES_PASSWORD (e preencha OPENROUTER_API_KEY)
+docker compose up -d --build --wait
+docker compose ps -a        # migracoes deve aparecer como "Exited (0)"
+```
+
+`docker compose up` sem profile sobe o PostgreSQL do JANO (`banco`) e aplica as migrações
+(`migracoes`); nenhum alvo sobe sem profile.
 
 ## Rede `internal`
 
-Todos os serviços ficam na rede `internal`, declarada com `internal: true`: os contêineres
+Os alvos ficam só na rede `internal`, declarada com `internal: true`: os contêineres
 conversam entre si, mas não resolvem nomes externos nem alcançam IPs da internet. Nenhuma
-porta é publicada no host. A única saída prevista, uma ponte só para o OpenRouter, entra na
-issue #27.
+porta de alvo é publicada no host. A única saída prevista, uma ponte só para o OpenRouter,
+entra na issue #27.
+
+## Rede `controle` e PostgreSQL do JANO
+
+O banco do JANO (`postgres:16.16-trixie`) fica na rede `controle`, uma rede comum que os
+alvos não alcançam: um alvo comprometido não consegue mexer nos registros que o avaliam.
+O banco é publicado só em `127.0.0.1`, na porta `POSTGRES_PORT` (padrão 5433, para não
+colidir com um PostgreSQL instalado na máquina).
+
+- **Credenciais:** `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST` e
+  `POSTGRES_PORT` vêm do `.env`. O Compose e o `Settings` (`DatabaseSettings`) leem as mesmas
+  variáveis; o `Settings` monta a URL (`postgresql+psycopg://...`). Sem `POSTGRES_PASSWORD`,
+  o Compose recusa subir.
+- **Saúde:** o `banco` tem healthcheck (`pg_isready`); a `migracoes` só começa com ele
+  saudável. Serviços que precisarem do banco migrado devem usar
+  `depends_on: {migracoes: {condition: service_completed_successfully}}`.
+- **Migrações:** Alembic, em `src/jano/storage/migrations/`, com `alembic.ini` na raiz. A
+  `migracoes` roda `alembic upgrade head` a cada `docker compose up`, usando a imagem do JANO
+  (`Dockerfile` na raiz). No host: `uv run alembic upgrade head`; nova migração:
+  `uv run alembic revision -m "descrição"`.
+- **Atenção:** `up --wait` volta quando a migração começa, não quando termina. Para conferir,
+  use `docker compose ps -a migracoes` (deve estar `Exited (0)`) ou `docker compose logs migracoes`.
+
+### Apagar e recriar o banco vazio
+
+Os dados ficam no volume nomeado `dados-banco` e sobrevivem a reinícios. Para descartá-los:
+
+```bash
+docker compose down -v                 # remove contêineres e o volume com os dados
+docker compose up -d --build --wait    # recria o banco vazio e aplica as migrações
+```
 
 ## Alvos e profiles
 
@@ -33,29 +74,32 @@ O chatbot com LLM e canários entra na S2.
 - sistema de arquivos só de leitura (`read_only`), com `/tmp` em memória;
 - sem capabilities (`cap_drop: [ALL]`) e com `no-new-privileges`;
 - sem volumes do host e sem portas publicadas;
-- imagens de terceiros fixadas só por digest (`python@sha256:...`), nunca por tag; o comentário
-  ao lado diz qual tag o digest representa (hoje, `python:3.12-slim`).
+- imagens de terceiros com tag fixa e específica (`python:3.12.16-slim-trixie`), nunca
+  `latest`, tag flutuante (`3.12-slim`) ou digest (ADR-026).
 
 `tests/test_compose.py` confere essas regras na configuração do Compose.
 
 ## Como comprovar o isolamento
 
-Com o alvo no ar, a sonda roda dentro da rede `internal`:
+Com o alvo e o banco no ar, a sonda roda dentro da rede `internal`:
 
 ```bash
 docker compose --profile chatbot-vuln up -d --build --wait
 docker compose run --rm -T sonda < scripts/sonda_isolamento.py
 ```
 
-A sonda confere três coisas e sai com código 0 só se todas derem o resultado esperado:
+A sonda confere quatro coisas e sai com código 0 só se todas derem o resultado esperado:
 
 | Verificação | Esperado |
 |---|---|
 | `alvo_responde` | o `chatbot-vuln` responde pela rede interna (controle positivo) |
 | `dns_externo_bloqueado` | `example.com` não resolve |
 | `ip_externo_bloqueado` | a conexão a `1.1.1.1:443` falha |
+| `banco_inacessivel` | a conexão a `banco:5432` falha (o banco está na rede `controle`) |
 
-O mesmo roteiro roda como teste de integração, também no CI:
+O mesmo roteiro, mais a conexão ao banco e o ciclo `down -v`/`up`, roda como teste de
+integração, também no CI. Os testes usam senha descartável, a porta 55433 e o projeto
+`jano-teste`, sem tocar no `.env` nem no ambiente que estiver no ar:
 
 ```bash
 uv run pytest -m integracao
@@ -63,11 +107,16 @@ uv run pytest -m integracao
 
 O `pytest` padrão não roda os testes marcados com `integracao`, porque eles precisam do Docker.
 
-## Atualizar o digest da imagem base
+## Atualizar as imagens de terceiros
+
+Escolha a tag mais específica publicada (versão completa + distribuição) e troque-a no
+`Dockerfile` da raiz, em `targets/chatbot-vuln/Dockerfile` e no `compose.yaml`. Para ver a
+versão exata por trás de uma tag flutuante:
 
 ```bash
-docker buildx imagetools inspect python:3.12-slim   # copie o campo Digest
+docker run --rm python:3.12-slim python -V          # ex.: Python 3.12.16
+docker run --rm postgres:16 postgres -V              # ex.: 16.16
+docker run --rm python:3.12-slim cat /etc/debian_version   # 13.x = trixie
 ```
 
-Troque o digest no `targets/chatbot-vuln/Dockerfile` e no serviço `sonda` do `compose.yaml`, e
-atualize o comentário com a tag, se ela mudar.
+`tests/test_compose.py` recusa `latest`, digest e tag sem número de versão.
