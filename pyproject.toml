@@ -1,7 +1,7 @@
 [project]
 name = "jano"
-version = "0.1.0"
-description = "Add your description here"
+version = "0.2.0"
+description = "Testes de segurança automatizados para aplicações com LLM, guiados pelo OWASP Top 10 para LLM 2026."
 readme = "README.md"
 authors = [
     { name = "Paulo Vinícius Oliveira da Costa", email = "paulovinicius.developer@hotmail.com" }
