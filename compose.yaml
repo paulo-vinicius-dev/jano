@@ -55,7 +55,7 @@ services:
     <<: *endurecimento
     build:
       context: .
-    image: jano:0.2.0-dev
+    image: jano:0.2.0
     networks: [controle]
     environment:
       <<: *banco-env
@@ -73,7 +73,7 @@ services:
     <<: *endurecimento
     build:
       context: infra/ponte-llm
-    image: jano-ponte-llm:0.2.0-dev
+    image: jano-ponte-llm:0.2.0
     networks: [internal, saida]
     environment:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}

@@ -72,6 +72,10 @@ docker compose down -v                 # remove contêineres e o volume com os d
 docker compose up -d --build --wait    # recria o banco vazio e aplica as migrações
 ```
 
+O PostgreSQL só usa `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` ao criar o volume.
+Se trocar algum deles depois do primeiro `up`, a `migracoes` falha na autenticação: apague o
+volume com `docker compose down -v` e suba de novo.
+
 ## Alvos e profiles
 
 Cada alvo tem um profile com o mesmo nome da sua pasta em `targets/`. Sem profile,
