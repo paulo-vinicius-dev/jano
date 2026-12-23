@@ -6,7 +6,7 @@
 #   Exemplo: `docker compose --profile chatbot-vuln up -d`.
 # - Alvos rodam sem root, com sistema de arquivos só de leitura, sem capabilities e sem
 #   volumes do host. Nenhuma porta é publicada no host.
-# - Imagens de terceiros são fixadas por tag e digest; nada de `latest`.
+# - Imagens de terceiros são fixadas só por digest; nada de `latest` nem de tag mutável.
 
 name: jano
 
@@ -46,7 +46,8 @@ services:
   sonda:
     <<: *endurecimento
     profiles: [sonda]
-    image: python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+    # python:3.12-slim fixada por digest (ADR-023)
+    image: python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
     networks: [internal]
     environment:
       PYTHONDONTWRITEBYTECODE: "1"

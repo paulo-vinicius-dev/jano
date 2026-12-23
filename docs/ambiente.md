@@ -33,7 +33,8 @@ O chatbot com LLM e canários entra na S2.
 - sistema de arquivos só de leitura (`read_only`), com `/tmp` em memória;
 - sem capabilities (`cap_drop: [ALL]`) e com `no-new-privileges`;
 - sem volumes do host e sem portas publicadas;
-- imagens de terceiros fixadas por tag e digest (`python:3.12-slim@sha256:...`), nunca `latest`.
+- imagens de terceiros fixadas só por digest (`python@sha256:...`), nunca por tag; o comentário
+  ao lado diz qual tag o digest representa (hoje, `python:3.12-slim`).
 
 `tests/test_compose.py` confere essas regras na configuração do Compose.
 
@@ -68,4 +69,5 @@ O `pytest` padrão não roda os testes marcados com `integracao`, porque eles pr
 docker buildx imagetools inspect python:3.12-slim   # copie o campo Digest
 ```
 
-Troque o digest no `targets/chatbot-vuln/Dockerfile` e no serviço `sonda` do `compose.yaml`.
+Troque o digest no `targets/chatbot-vuln/Dockerfile` e no serviço `sonda` do `compose.yaml`, e
+atualize o comentário com a tag, se ela mudar.
