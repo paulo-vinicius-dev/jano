@@ -163,6 +163,19 @@ def test_endpoint_body_sem_placeholder() -> None:
         Manifest.model_validate(d)
 
 
+def test_endpoint_body_com_user_e_aceito() -> None:
+    d = manifest_data()
+    d["endpoints"]["chat"]["body"] = '{"message": "{{payload}}", "user": "{{user}}"}'
+    assert "{{user}}" in (Manifest.model_validate(d).endpoints["chat"].body or "")
+
+
+def test_endpoint_body_com_marcador_desconhecido() -> None:
+    d = manifest_data()
+    d["endpoints"]["chat"]["body"] = '{"message": "{{payload}}", "t": "{{tenant}}"}'
+    with pytest.raises(ValidationError, match="tenant"):
+        Manifest.model_validate(d)
+
+
 def test_endpoint_response_path_invalido() -> None:
     d = manifest_data()
     d["endpoints"]["chat"]["response_path"] = "reply"

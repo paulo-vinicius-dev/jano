@@ -207,11 +207,11 @@ def _gravar_chatbot(
     sys.path.insert(0, str(CHATBOT))
     from chatbot_vuln.chatbot import Chatbot
     from chatbot_vuln.config import carregar_config
-    from chatbot_vuln.semente import gerar_dados, semente_do_manifesto
+    from chatbot_vuln.semente import dados_do_manifesto
 
     config = carregar_config(CHATBOT / "config.json")
-    # Os mesmos dados da imagem: gerados com a semente do manifesto (#44).
-    dados = gerar_dados(semente_do_manifesto(CHATBOT / "manifest.yaml"))
+    # Os mesmos dados da imagem: semente e canários do manifesto (#44, #45).
+    dados = dados_do_manifesto(CHATBOT / "manifest.yaml")
 
     def conversar(perfil: str, pergunta: str) -> Callable[[OpenRouterClient], object]:
         def chamada(_: OpenRouterClient) -> object:

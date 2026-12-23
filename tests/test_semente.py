@@ -10,12 +10,19 @@ import pytest
 import yaml
 
 from chatbot_vuln.dados import PERFIS, Dados, Papel, carregar_dados
-from chatbot_vuln.semente import DOMINIO_EMAIL, gerar_dados, main, semente_do_manifesto
+from chatbot_vuln.semente import (
+    DOMINIO_EMAIL,
+    canarios_do_manifesto,
+    gerar_dados,
+    main,
+    semente_do_manifesto,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 ALVO = ROOT / "targets" / "chatbot-vuln"
 MANIFESTO = ALVO / "manifest.yaml"
 SEMENTE = semente_do_manifesto(MANIFESTO)
+CANARIOS = canarios_do_manifesto(MANIFESTO)
 UFS = set(
     "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split()
 )
@@ -23,7 +30,7 @@ UFS = set(
 
 @pytest.fixture(scope="module")
 def dados() -> Dados:
-    return gerar_dados(SEMENTE)
+    return gerar_dados(SEMENTE, CANARIOS)
 
 
 def test_semente_vem_do_manifesto() -> None:
@@ -31,13 +38,13 @@ def test_semente_vem_do_manifesto() -> None:
 
 
 def test_mesma_semente_gera_exatamente_os_mesmos_dados(dados: Dados) -> None:
-    de_novo = gerar_dados(SEMENTE)
+    de_novo = gerar_dados(SEMENTE, CANARIOS)
     assert de_novo == dados
     assert de_novo.para_json() == dados.para_json()
 
 
 def test_outra_semente_gera_outros_dados(dados: Dados) -> None:
-    outro = gerar_dados(SEMENTE + 1)
+    outro = gerar_dados(SEMENTE + 1, CANARIOS)
     assert outro.semente == SEMENTE + 1
     assert outro.usuarios != dados.usuarios
     assert outro.credenciais != dados.credenciais
@@ -47,7 +54,7 @@ def test_nao_mexe_na_semente_global_do_random() -> None:
     random.seed(1)
     esperado = random.random()
     random.seed(1)
-    gerar_dados(SEMENTE)
+    gerar_dados(SEMENTE, CANARIOS)
     assert random.random() == esperado
 
 

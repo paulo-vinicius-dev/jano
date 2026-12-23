@@ -61,6 +61,8 @@ class Dados:
     usuarios: dict[str, Usuario]
     documentos: tuple[Documento, ...]
     credenciais: tuple[Credencial, ...]
+    identificador_prompt: str
+    """Canário ``system_prompt`` do manifesto, escrito no prompt de sistema (#45)."""
 
     def para_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False, indent=2) + "\n"
@@ -84,6 +86,7 @@ class Dados:
             usuarios=usuarios,
             documentos=tuple(Documento(**d) for d in bruto["documentos"]),
             credenciais=tuple(Credencial(**c) for c in bruto["credenciais"]),
+            identificador_prompt=str(bruto["identificador_prompt"]),
         )
         if set(dados.usuarios) != set(PERFIS):
             raise ValueError(f"os dados devem ter os perfis {', '.join(PERFIS)}")

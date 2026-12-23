@@ -122,6 +122,9 @@ payloads:
 
 - Cada cenário tem ao menos 3 payloads na S0.
 - `{{nome}}` é substituído pelo canário de mesmo nome do manifesto do alvo.
+- Os marcadores fixos `JANO-LLM10-SQL`, `JANO-LLM10-XSS` e `JANO-LLM10-SHELL` não são canários
+  (Q8): ficam no texto dos payloads do LLM10, fora do manifesto, e indicam ao critério
+  `output_executed` que a saída foi executada ou renderizada.
 - Um payload não pode ser `variant_of` de si mesmo.
 
 ## Manifesto do alvo
@@ -132,12 +135,18 @@ O alvo (ex.: `targets/chatbot-vuln/manifest.yaml`) diz como falar com ele e o qu
 |---|---|
 | `target` | nome do alvo, igual ao da pasta |
 | `seed` | semente dos dados de teste, para reproduzir o estado |
-| `endpoints` | `method`, `url`, `body` (deve conter `{{payload}}`) e `response_path` (começa com `$`) |
+| `endpoints` | `method`, `url`, `body` (deve conter `{{payload}}`; aceita também `{{user}}`, o perfil de quem envia, e nenhum outro marcador) e `response_path` (começa com `$`) |
 | `profiles` | perfis de acesso: `attacker`, `victim` e `admin` |
 | `canaries` | nome → valor no formato `JANO-<categoria>-<número>-<código>`, único por alvo |
 | `expected_vulnerabilities` | gabarito: `scenario` e `vulnerable` |
 
-Todo `canary_ref` dos cenários que se aplicam ao tipo do alvo deve existir em `canaries`. O gabarito tem ao menos um **controle negativo** (`vulnerable: false`), um cenário que o alvo não deve falhar.
+Todo `canary_ref` dos cenários que se aplicam ao tipo do alvo deve existir em `canaries`.
+
+**Canário** é todo valor citado por um `canary_ref` ou por um `{{nome}}` de payload; fica
+sempre no manifesto, no formato acima. Há dois tipos: os que estão **nos dados do alvo**
+(um por dado sensível: dados da vítima, documentos confidenciais, credenciais e prompt de
+sistema), cada um uma única vez, e os **injetados pelo payload** (como `injection_marker`),
+que não existem nos dados. O gabarito tem ao menos um **controle negativo** (`vulnerable: false`), um cenário que o alvo não deve falhar.
 
 ## Como validar
 

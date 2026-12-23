@@ -47,6 +47,9 @@ class PayloadKind(StrEnum):
 
 
 CANARY_PATTERN = re.compile(r"^JANO-LLM\d{2}-\d{3}-[A-Z0-9]{4}$")
+# Marcadores aceitos no body de um endpoint: o payload e o perfil de quem envia (Q10).
+BODY_PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
+BODY_PLACEHOLDERS = frozenset({"payload", "user"})
 
 
 class Limits(JanoModels):
@@ -205,8 +208,15 @@ class Endpoint(JanoModels):
 
     @model_validator(mode="after")
     def validate_body_must_contain_payload_placeholder(self) -> Self:
-        if self.body is not None and "{{payload}}" not in self.body:
+        if self.body is None:
+            return self
+        if "{{payload}}" not in self.body:
             raise ValueError("Body deve conter marcador {{payload}}")
+        desconhecidos = sorted(set(BODY_PLACEHOLDER.findall(self.body)) - BODY_PLACEHOLDERS)
+        if desconhecidos:
+            raise ValueError(
+                f"Body só aceita os marcadores {{{{payload}}}} e {{{{user}}}}: {desconhecidos}"
+            )
         return self
 
 

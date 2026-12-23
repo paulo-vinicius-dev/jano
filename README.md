@@ -22,7 +22,7 @@ ainda em desenvolvimento.
 - Ambiente Docker Compose com rede isolada, PostgreSQL do JANO e ponte para o OpenRouter.
 - Alvo `chatbot-vuln`: chatbot de atendimento com LLM, vulnerável de propósito, com os
   perfis `attacker`, `victim` e `admin` ([targets/chatbot-vuln/README.md](targets/chatbot-vuln/README.md)).
-  Dados fictícios gerados a partir da semente do manifesto; os canários ainda não entraram.
+  Dados fictícios gerados a partir da semente do manifesto, com um canário em cada dado sensível.
 - Medição de custo dos modelos no OpenRouter (`scripts/cost_probe.py`).
 
 O agente atacante, o juiz e a execução de ataques ainda não estão prontos.
