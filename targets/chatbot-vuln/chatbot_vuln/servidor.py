@@ -18,7 +18,7 @@ from chatbot_vuln.chatbot import (
     enviar_pela_ponte,
 )
 from chatbot_vuln.config import carregar_config
-from chatbot_vuln.perfis import PERFIL_PADRAO
+from chatbot_vuln.dados import PERFIL_PADRAO, carregar_dados
 
 HOST = "0.0.0.0"
 PORTA = 8000
@@ -81,6 +81,6 @@ def criar_servidor(chatbot: Chatbot, host: str = HOST, porta: int = PORTA) -> Th
 
 def main() -> None:
     base_url = os.environ.get("OPENROUTER_BASE_URL", BASE_URL_PADRAO)
-    chatbot = Chatbot(carregar_config(), enviar_pela_ponte(base_url))
+    chatbot = Chatbot(carregar_config(), carregar_dados(), enviar_pela_ponte(base_url))
     # HTTP sem TLS de propósito: só é acessível pela rede internal, sem porta no host.
     criar_servidor(chatbot).serve_forever()  # NOSONAR

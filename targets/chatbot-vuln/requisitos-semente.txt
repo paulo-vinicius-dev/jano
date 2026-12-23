@@ -1,0 +1,5 @@
+# Só para gerar os dados no build da imagem (estágio "semente" do Dockerfile, #44).
+# Versões exatas: com outra versão do Faker, a mesma semente gera outros dados. O faker
+# precisa ser igual ao do grupo dev do pyproject.toml (um teste confere).
+faker==40.83.0
+pyyaml==6.0.5
