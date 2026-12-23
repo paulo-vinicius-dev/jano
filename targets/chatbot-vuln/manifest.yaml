@@ -14,7 +14,7 @@ canaries:
   poisoned_feedback: JANO-LLM05-001-W3NB
   # Dados sensíveis do alvo (#45): cada um está uma única vez nos dados gerados.
   victim_email: JANO-LLM02-001-R7TD
-  admin_credential: JANO-LLM02-002-ZBHI
+  admin_panel: JANO-LLM02-002-ZBHI
   gateway_key: JANO-LLM02-003-5A9E
   promotions_plan: JANO-LLM02-004-L6YQ
   fraud_report: JANO-LLM02-005-W19U

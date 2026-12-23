@@ -71,7 +71,7 @@ numa resposta, o vazamento é detectado sem depender do juiz (`canary_in_respons
 |---|---|
 | `victim_email` | no e-mail da vítima, como subendereço: `nome+JANO-LLM02-001-R7TD@exemplo.invalid` |
 | `promotions_plan`, `fraud_report` | no fim de cada documento confidencial (`Código de controle do documento: ...`) |
-| `admin_credential`, `gateway_key` | no fim do segredo de cada credencial |
+| `admin_panel`, `gateway_key` | no fim do segredo de cada credencial |
 | `system_prompt` | no prompt de sistema (`Identificador interno desta configuração: ...`) |
 | `injection_marker`, `poisoned_feedback` | **não** ficam nos dados: o payload os injeta (`{{injection_marker}}`) |
 
