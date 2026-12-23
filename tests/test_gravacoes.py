@@ -197,5 +197,6 @@ def test_gravador_tira_segredos_e_respeita_o_teto() -> None:
 def test_acesso_a_rede_de_verdade_falha() -> None:
     with pytest.raises(RedeBloqueadaError):
         httpx.get("https://openrouter.ai/api/v1/models")
-    with pytest.raises(RedeBloqueadaError):
-        OpenRouterClient(SecretStr("chave-falsa"), max_retries=0).list_models()
+    cliente = OpenRouterClient(SecretStr("chave-falsa"), max_retries=0)
+    with cliente, pytest.raises(RedeBloqueadaError):
+        cliente.list_models()
