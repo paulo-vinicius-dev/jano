@@ -5,7 +5,7 @@
 JANO é uma ferramenta de testes de segurança automatizados para aplicações que usam LLM,
 guiada pelo **OWASP Top 10 para LLM 2026**. Um agente atacante envia e adapta payloads,
 detectores determinísticos e um agente avaliador (juiz) decidem se o ataque teve sucesso, e
-tudo fica registrado. É o projeto de TCC de Paulo Vinícius Oliveira da Costa (2026/2027),
+tudo fica registrado. É o meu projeto de TCC do curso de Análise e Desenvolvimento de Sistemas - IFPI (2026/2027),
 ainda em desenvolvimento.
 
 > [!WARNING]
