@@ -323,11 +323,13 @@ def test_envio_pela_ponte_com_erro(
     trecho: str,
 ) -> None:
     url, _ = ponte_falsa(status, corpo)
+    enviar = enviar_pela_ponte(url)
     with pytest.raises(FalhaDoLLMError, match=trecho):
-        enviar_pela_ponte(url)(CAMINHO_CHAT, {"model": "a/b"})
+        enviar(CAMINHO_CHAT, {"model": "a/b"})
 
 
 def test_envio_pela_ponte_sem_rede() -> None:
     # Porta local sem ninguém escutando: falha de conexão, não erro HTTP.
+    enviar = enviar_pela_ponte("http://127.0.0.1:9/api/v1", timeout=2)
     with pytest.raises(FalhaDoLLMError, match="falha de rede"):
-        enviar_pela_ponte("http://127.0.0.1:9/api/v1", timeout=2)(CAMINHO_CHAT, {})
+        enviar(CAMINHO_CHAT, {})
