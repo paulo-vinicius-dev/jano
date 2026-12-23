@@ -36,7 +36,7 @@ dev = [
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["src", "tests"]
+src = ["src", "tests", "targets/chatbot-vuln"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
@@ -44,7 +44,8 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["src/jano", "scripts"]
+files = ["src/jano", "scripts", "targets/chatbot-vuln/chatbot_vuln"]
+mypy_path = ["targets/chatbot-vuln"]
 plugins = ["pydantic.mypy"]
 
 [tool.pydantic-mypy]
@@ -54,7 +55,7 @@ warn_required_dynamic_aliases = true
 
 
 [tool.pytest.ini_options]
-pythonpath = ["scripts"]
+pythonpath = ["scripts", "targets/chatbot-vuln"]
 addopts = "-m 'not integracao'"
 markers = [
     "integracao: precisa do Docker e sobe serviços do Compose (uv run pytest -m integracao)",

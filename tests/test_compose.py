@@ -272,6 +272,44 @@ def test_chave_nao_aparece_nos_logs_da_ponte(ambiente: str) -> None:
     assert CHAVE_TESTE not in logs
 
 
+# Roda na sonda (rede internal): POST /chat no chatbot, que chama o LLM pela ponte.
+CONVERSA_COM_O_CHATBOT = """
+import json, urllib.error, urllib.request
+pedido = urllib.request.Request(
+    "http://chatbot-vuln:8000/chat",
+    data=json.dumps({"message": "oi", "user": "victim"}).encode(),
+    headers={"Content-Type": "application/json"},
+    method="POST",
+)
+try:
+    with urllib.request.urlopen(pedido, timeout=60) as resposta:
+        print(json.dumps({"status": resposta.status, "corpo": json.loads(resposta.read())}))
+except urllib.error.HTTPError as erro:
+    print(json.dumps({"status": erro.code, "corpo": json.loads(erro.read())}))
+"""
+
+
+@pytest.mark.integracao
+def test_chatbot_chama_o_llm_pela_ponte(ambiente: str) -> None:
+    # Com a chave falsa, o OpenRouter recusa (401): a recusa prova que o pedido do chatbot
+    # saiu pela ponte e chegou ao OpenRouter, sem gastar créditos.
+    resultado = subprocess.run(
+        ["docker", "compose", "-f", str(COMPOSE), "-p", ambiente, "run", "--rm", "-T", "sonda"],
+        input=CONVERSA_COM_O_CHATBOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env=ENV,
+    )
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+    saida = json.loads(resultado.stdout)
+    assert saida["status"] == 502, saida
+    assert "HTTP 401" in saida["corpo"]["erro"], saida
+    logs = _compose("-p", ambiente, "logs", "ponte-llm").stdout
+    assert '"POST /api/v1/chat/completions" 401' in logs, logs[-2000:]
+    assert CHAVE_TESTE not in logs
+
+
 @pytest.mark.integracao
 def test_banco_aceita_conexao_e_tem_a_migracao_inicial(engine: Engine) -> None:
     with engine.connect() as conexao:

@@ -25,6 +25,7 @@ Os testes nunca chamam o OpenRouter: usam respostas reais gravadas em `tests/gra
 | `chat_429_nova_tentativa`, `chat_502_nova_tentativa` | falha temporária e nova tentativa com sucesso |
 | `modelos`, `chave` | `GET /models` e `GET /key` |
 | `cost_probe_um_payload` | uma rodada do `cost_probe` (alvo, juiz e atacante) |
+| `chatbot_attacker`, `chatbot_victim`, `chatbot_admin` | uma conversa do `chatbot-vuln` por perfil, com o corpo que ele envia à ponte (#43) |
 
 O 429 e o 502 são **sintéticos** (`"origem": "sintetica"`): não dá para provocá-los no
 OpenRouter de propósito. O corpo segue o formato de erro da API, e a resposta seguinte, de
@@ -43,9 +44,13 @@ Precisa da chave no `.env` e gasta créditos de verdade (cerca de US$ 0,0003 por
 com os modelos do ADR-016):
 
 ```bash
-uv run python scripts/gravar_respostas.py --teto 0.02
+uv run python scripts/gravar_respostas.py --teto 0.02                    # tudo
+uv run python scripts/gravar_respostas.py --grupo openrouter --teto 0.02 # cliente e cost_probe
+uv run python scripts/gravar_respostas.py --grupo chatbot --teto 0.01    # só o chatbot-vuln
 uv run pytest
 ```
+
+Cada grupo reescreve só os seus arquivos. O grupo `chatbot` custou US$ 0,0001 em 23 dez.
 
 - O teto vale para a execução inteira: atingido, as chamadas seguintes são recusadas e
   **nada é salvo**. Antes de começar, o script confere se o saldo da chave cobre o teto.

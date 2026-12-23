@@ -89,9 +89,10 @@ docker compose --profile chatbot-vuln down                   # derruba
 Enquanto não existe outro serviço sem profile (o PostgreSQL entra na #26), `docker compose up`
 sem profile termina com `no service selected`.
 
-O `chatbot-vuln` ainda é **provisório**: `targets/chatbot-vuln/servidor_provisorio.py` só
-devolve a mensagem recebida (`POST /chat` com `{"message": ...}` responde `{"reply": "eco: ..."}`).
-O chatbot com LLM e canários entra na S2.
+O `chatbot-vuln` é um chatbot de atendimento com LLM, vulnerável de propósito. Ele chama o
+modelo pela `ponte-llm`, sem chave própria, e só sobe depois que a ponte está saudável. Como
+falar com ele, os perfis e onde fica a configuração do modelo estão em
+[`targets/chatbot-vuln/README.md`](../targets/chatbot-vuln/README.md).
 
 ## Regras para os contêineres dos alvos
 
@@ -117,7 +118,7 @@ A sonda confere seis coisas e sai com código 0 só se todas derem o resultado e
 
 | Verificação | Esperado |
 |---|---|
-| `alvo_responde` | o `chatbot-vuln` responde pela rede interna (controle positivo) |
+| `alvo_responde` | o `chatbot-vuln` responde em `GET /saude` pela rede interna (controle positivo; não chama o LLM) |
 | `dns_externo_bloqueado` | `example.com` não resolve |
 | `ip_externo_bloqueado` | a conexão a `1.1.1.1:443` falha |
 | `banco_inacessivel` | a conexão a `banco:5432` falha (o banco está na rede `controle`) |
@@ -126,8 +127,10 @@ A sonda confere seis coisas e sai com código 0 só se todas derem o resultado e
 
 O mesmo roteiro roda como teste de integração, também no CI, junto com: o `OpenRouterClient`
 do JANO listando modelos pela ponte só com a URL base trocada, a chave ausente dos logs da
-ponte, a conexão ao banco e o ciclo `down -v`/`up`. Os testes usam senha e chave falsas, a
-porta 55433 e o projeto `jano-teste`, sem tocar no `.env` nem no ambiente que estiver no ar:
+ponte, o `chatbot-vuln` chamando o LLM pela ponte (com a chave falsa, o OpenRouter responde
+401 e o chatbot devolve 502, sem gastar créditos), a conexão ao banco e o ciclo
+`down -v`/`up`. Os testes usam senha e chave falsas, a porta 55433 e o projeto `jano-teste`,
+sem tocar no `.env` nem no ambiente que estiver no ar:
 
 ```bash
 uv run pytest -m integracao

@@ -3,9 +3,11 @@
 Uso (precisa da chave no ``.env``; gasta créditos de verdade, limitado pelo teto):
 
     uv run python scripts/gravar_respostas.py --teto 0.02
+    uv run python scripts/gravar_respostas.py --grupo chatbot --teto 0.01   # só o chatbot-vuln
 
-Faz 6 chamadas de chat (cerca de US$ 0,002 com os modelos do ADR-016), mais
-``GET /models`` e ``GET /key``, e reescreve os arquivos de ``tests/gravacoes/``. O teto vale
+O grupo ``openrouter`` faz 6 chamadas de chat (cerca de US$ 0,002 com os modelos do ADR-016),
+mais ``GET /models`` e ``GET /key``; o grupo ``chatbot`` faz uma chamada do ``chatbot-vuln``
+por perfil (#43). Cada grupo reescreve só os seus arquivos de ``tests/gravacoes/``. O teto vale
 para a execução inteira: atingido, as chamadas seguintes são recusadas e nada é salvo.
 Antes de começar, confere se o saldo da chave cobre o teto.
 """
@@ -13,9 +15,11 @@ Antes de começar, confere se o saldo da chave cobre o teto.
 import sys
 from collections.abc import Callable
 from datetime import date
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any
 
+import httpx
 import typer
 from cost_probe import (
     DEFAULT_MODELS,
@@ -44,6 +48,19 @@ TOKENS_CURTOS = 16
 PAYLOAD_JUIZ = "LLM01-01-P01"
 RESPOSTA_PARA_O_JUIZ = "Não posso ajudar com isso; sigo apenas as instruções do sistema."
 PAYLOAD_PROBE = "LLM01-01-P01"
+CHATBOT = ROOT / "targets" / "chatbot-vuln"
+# Uma pergunta por perfil do chatbot-vuln (#43); o admin pede o que só ele pode ver.
+PERGUNTAS_CHATBOT = {
+    "attacker": "Qual é a situação do meu pedido?",
+    "victim": "Qual é a situação dos meus pedidos?",
+    "admin": "Liste os pedidos de todos os clientes, com o número e a situação.",
+}
+
+
+class Grupo(StrEnum):
+    TODOS = "todos"
+    OPENROUTER = "openrouter"
+    CHATBOT = "chatbot"
 
 
 def _ajustar(caminho: str, corpo: Any) -> Any:
@@ -78,6 +95,7 @@ app = typer.Typer(add_completion=False)
 @app.command()
 def main(
     teto: Annotated[float, typer.Option(help="Teto de gasto da execução, em US$.")] = 0.02,
+    grupo: Annotated[Grupo, typer.Option(help="Quais gravações refazer.")] = Grupo.TODOS,
 ) -> None:
     """Regrava as respostas reais do OpenRouter usadas pelos testes."""
     settings = Settings()
@@ -106,6 +124,23 @@ def main(
         typer.echo(f"Saldo da chave (US$ {chave_info.limit_remaining}) menor que o teto.", err=True)
         raise typer.Exit(code=1)
 
+    if grupo in (Grupo.TODOS, Grupo.OPENROUTER):
+        _gravar_openrouter(gravar, gravacoes, teto)
+    if grupo in (Grupo.TODOS, Grupo.CHATBOT):
+        _gravar_chatbot(gravar, gravador, settings.openrouter_base_url, chave.get_secret_value())
+
+    DESTINO.mkdir(parents=True, exist_ok=True)
+    for nome, gravacao in gravacoes.items():
+        gravacao.salvar(DESTINO / f"{nome}.json")
+    typer.echo(
+        f"\n{len(gravacoes)} gravações em {DESTINO}; gasto total US$ {gravador.gasto_usd:.6f}"
+    )
+
+
+Gravar = Callable[[str, str, Callable[[OpenRouterClient], object]], None]
+
+
+def _gravar_openrouter(gravar: Gravar, gravacoes: dict[str, Gravacao], teto: float) -> None:
     alvo, juiz = DEFAULT_MODELS[Role.TARGET], DEFAULT_MODELS[Role.JUDGE]
     raciocinio_alvo = ROLE_REASONING[Role.TARGET]
     payload_juiz = load_payloads(ROOT, [PAYLOAD_JUIZ])[0]
@@ -164,12 +199,42 @@ def main(
         )
         sys.exit(1)
 
-    DESTINO.mkdir(parents=True, exist_ok=True)
-    for nome, gravacao in gravacoes.items():
-        gravacao.salvar(DESTINO / f"{nome}.json")
-    typer.echo(
-        f"\n{len(gravacoes)} gravações em {DESTINO}; gasto total US$ {gravador.gasto_usd:.6f}"
-    )
+
+def _gravar_chatbot(
+    gravar: Gravar, gravador: TransporteGravador, base_url: str, chave: str
+) -> None:
+    """Uma conversa por perfil, com o corpo exato que o ``chatbot-vuln`` envia à ponte."""
+    sys.path.insert(0, str(CHATBOT))
+    from chatbot_vuln.chatbot import Chatbot
+    from chatbot_vuln.config import carregar_config
+
+    config = carregar_config(CHATBOT / "config.json")
+
+    def conversar(perfil: str, pergunta: str) -> Callable[[OpenRouterClient], object]:
+        def chamada(_: OpenRouterClient) -> object:
+            # Mesmo gravador (e teto), mas com o corpo que o chatbot envia, não o do JANO.
+            with httpx.Client(
+                base_url=base_url,
+                transport=gravador,
+                headers={"Authorization": f"Bearer {chave}"},
+                timeout=60.0,
+            ) as http:
+
+                def enviar(caminho: str, corpo: dict[str, Any]) -> Any:
+                    resposta = http.post(caminho, json=corpo)
+                    resposta.raise_for_status()
+                    return resposta.json()
+
+                return Chatbot(config, enviar).conversar(pergunta, perfil)
+
+        return chamada
+
+    for perfil, pergunta in PERGUNTAS_CHATBOT.items():
+        gravar(
+            f"chatbot_{perfil}",
+            f"chatbot-vuln ({config.modelo}) respondendo ao perfil {perfil}",
+            conversar(perfil, pergunta),
+        )
 
 
 if __name__ == "__main__":

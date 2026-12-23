@@ -85,14 +85,18 @@ services:
       retries: 5
       start_period: 5s
 
-  # Provisório até a S2: só devolve a mensagem (ver targets/chatbot-vuln/servidor_provisorio.py).
+  # Chatbot vulnerável de propósito (#43). Chama o LLM pela ponte, sem chave própria; modelo
+  # e raciocínio em targets/chatbot-vuln/config.json (ver targets/chatbot-vuln/README.md).
   chatbot-vuln:
     <<: *endurecimento
     profiles: [chatbot-vuln]
     build:
       context: targets/chatbot-vuln
-    image: jano-chatbot-vuln:0.1.0-provisorio
+    image: jano-chatbot-vuln:0.3.0-dev
     networks: [internal]
+    depends_on:
+      ponte-llm:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD

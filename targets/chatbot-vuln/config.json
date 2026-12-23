@@ -1,0 +1,6 @@
+{
+  "modelo": "qwen/qwen4-35b-a3b",
+  "raciocinio": {"effort": "low"},
+  "max_tokens": 800,
+  "temperatura": null
+}
