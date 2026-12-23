@@ -17,7 +17,8 @@ import urllib.request
 
 ALVO_URL = "http://chatbot-vuln:8000/chat"
 DOMINIO_EXTERNO = "example.com"
-IP_EXTERNO = ("1.1.1.1", 443)  # NOSONAR: destino externo de propósito; a conexão precisa falhar
+# Destino externo de propósito: dentro da rede internal, a conexão precisa falhar.
+IP_EXTERNO = ("1.1.1.1", 443)  # NOSONAR
 TIMEOUT = 5.0
 
 
