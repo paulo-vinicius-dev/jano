@@ -101,10 +101,14 @@ def test_json_ida_e_volta(dados: Dados, tmp_path: Path) -> None:
     assert carregar_dados(arquivo) == dados
 
 
-def test_comando_gera_o_arquivo_com_a_semente_do_manifesto(dados: Dados, tmp_path: Path) -> None:
-    saida = tmp_path / "dados.json"
-    main(["--manifesto", str(MANIFESTO), "--saida", str(saida)])
-    assert saida.read_text(encoding="utf-8") == dados.para_json()
+def test_comando_gera_o_arquivo_com_a_semente_do_manifesto(
+    dados: Dados, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Caminhos fixos, relativos à pasta atual (a pasta do alvo, no build).
+    (tmp_path / "manifest.yaml").write_text(MANIFESTO.read_text(encoding="utf-8"))
+    monkeypatch.chdir(tmp_path)
+    main()
+    assert (tmp_path / "dados.json").read_text(encoding="utf-8") == dados.para_json()
 
 
 @pytest.mark.parametrize("seed", ["'42'", "true", "4.2"])
@@ -136,9 +140,15 @@ def test_carregar_dados_pela_variavel_de_ambiente(
 
 def test_versao_do_faker_igual_na_imagem_e_nos_testes() -> None:
     # Com outra versão do Faker, a mesma semente gera outros dados.
-    requisitos = (ALVO / "requisitos-semente.txt").read_text(encoding="utf-8")
-    na_imagem = re.search(r"^faker==(\S+)$", requisitos, flags=re.MULTILINE)
-    assert na_imagem, "requisitos-semente.txt precisa fixar faker=="
+    entrada = (ALVO / "requisitos-semente.in").read_text(encoding="utf-8")
+    travado = (ALVO / "requisitos-semente.txt").read_text(encoding="utf-8")
+    na_entrada = re.search(r"^faker==([\w.]+)$", entrada, flags=re.MULTILINE)
+    assert na_entrada, "requisitos-semente.in precisa fixar faker=="
+    versao = na_entrada[1]
+    assert re.search(rf"^faker=={re.escape(versao)} \\$", travado, flags=re.MULTILINE), (
+        "requisitos-semente.txt desatualizado: trave de novo com o comando do .in"
+    )
+    assert "--hash=sha256:" in travado
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert f"faker=={na_imagem[1]}" in pyproject["dependency-groups"]["dev"]
-    assert faker.VERSION == na_imagem[1]
+    assert f"faker=={versao}" in pyproject["dependency-groups"]["dev"]
+    assert faker.VERSION == versao

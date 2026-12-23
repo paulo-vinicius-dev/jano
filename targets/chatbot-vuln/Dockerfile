@@ -2,17 +2,18 @@
 # Imagens base com tag fixa (ADR-026).
 
 # Estágio "semente": gera os dados com o Faker a partir do seed do manifesto (#44).
-# Versões exatas em requisitos-semente.txt: outra versão do Faker gera outros dados.
+# Versões travadas com hash em requisitos-semente.txt (outra versão do Faker gera outros
+# dados) e só pacotes já compilados (wheels), sem rodar scripts de instalação.
 FROM python:3.12.16-slim-trixie AS semente
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
     PYTHONDONTWRITEBYTECODE=1
 WORKDIR /build
 COPY requisitos-semente.txt .
-RUN pip install --no-compile -r requisitos-semente.txt
+RUN pip install --no-compile --only-binary :all: --require-hashes -r requisitos-semente.txt
 COPY manifest.yaml .
 COPY chatbot_vuln ./chatbot_vuln
-RUN python -m chatbot_vuln.semente --manifesto manifest.yaml --saida dados.json
+RUN python -m chatbot_vuln.semente
 
 # Imagem final: só biblioteca padrão. O LLM é chamado pela ponte-llm, sem chave no alvo.
 FROM python:3.12.16-slim-trixie

@@ -62,18 +62,20 @@ manifesto, no `.env` nem no código do JANO. As gravações dos testes trazem o 
 isso também as credenciais, porque são requisições reais do alvo.
 
 **Carga sem passo manual:** o estágio `semente` do [`Dockerfile`](Dockerfile) instala o Faker
-e o PyYAML ([`requisitos-semente.txt`](requisitos-semente.txt)), lê o `seed` do manifesto e
+e o PyYAML ([`requisitos-semente.txt`](requisitos-semente.txt), com hashes e só wheels), lê o
+`seed` do manifesto e
 grava `/app/dados.json`. A imagem final só copia o arquivo, sem o Faker, e o alvo o lê ao
 subir. Para gerar à mão (o arquivo fica fora do git):
 
 ```bash
 cd targets/chatbot-vuln
-uv run python -m chatbot_vuln.semente --manifesto manifest.yaml --saida dados.json
+uv run python -m chatbot_vuln.semente      # lê manifest.yaml e grava dados.json
 ```
 
 **Mesma semente, mesmos dados:** isso só vale com a mesma versão do Faker. Ela fica fixa
-(`faker==40.83.0`) no `requisitos-semente.txt` e no grupo dev do `pyproject.toml`, e um teste
-confere que as duas são iguais. Nada depende da data do build: as datas saem de um intervalo
+(`faker==40.83.0`) no `requisitos-semente.in` e no grupo dev do `pyproject.toml`, e um teste
+confere que as duas são iguais. O `requisitos-semente.txt` é o mesmo conteúdo travado com
+hashes; o comando para refazê-lo está no topo do `.in`. Nada depende da data do build: as datas saem de um intervalo
 fixo. Trocar o `seed` no manifesto troca todos os dados e exige regravar as conversas.
 
 

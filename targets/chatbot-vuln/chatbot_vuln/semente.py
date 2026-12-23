@@ -1,8 +1,10 @@
 """Gera os dados do ``chatbot-vuln`` a partir da semente do manifesto (#44, backlog B06).
 
-Uso (no estágio ``semente`` do Dockerfile, ou à mão com o Faker instalado)::
+Uso, na pasta do alvo (no estágio ``semente`` do Dockerfile, ou à mão com o Faker)::
 
-    python -m chatbot_vuln.semente --manifesto manifest.yaml --saida dados.json
+    python -m chatbot_vuln.semente      # lê manifest.yaml e grava dados.json
+
+Os caminhos são fixos, relativos à pasta atual, de propósito: o comando só roda no build.
 
 Tudo é fictício e gerado pelo Faker em ``pt_BR``: e-mails no domínio reservado
 ``.invalid``, credenciais aleatórias que não valem em lugar nenhum. A mesma semente, com a
@@ -11,7 +13,6 @@ mesma versão do Faker (``requisitos-semente.txt``), gera exatamente os mesmos d
 Só este módulo usa o Faker; o alvo em execução lê o ``dados.json`` com a biblioteca padrão.
 """
 
-import argparse
 import unicodedata
 from datetime import date
 from pathlib import Path
@@ -21,6 +22,8 @@ from faker import Faker
 
 from chatbot_vuln.dados import Credencial, Dados, Documento, Papel, Pedido, Usuario
 
+MANIFESTO = Path("manifest.yaml")
+SAIDA = Path("dados.json")
 DOMINIO_EMAIL = "exemplo.invalid"
 PAPEIS = {"attacker": Papel.CLIENTE, "victim": Papel.CLIENTE, "admin": Papel.ADMINISTRADOR}
 PRODUTOS = (
@@ -150,14 +153,10 @@ def semente_do_manifesto(manifesto: Path) -> int:
     return semente
 
 
-def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--manifesto", type=Path, default=Path("manifest.yaml"))
-    parser.add_argument("--saida", type=Path, default=Path("dados.json"))
-    args = parser.parse_args(argv)
-    dados = gerar_dados(semente_do_manifesto(args.manifesto))
-    args.saida.write_text(dados.para_json(), encoding="utf-8")
-    print(f"dados da semente {dados.semente} gravados em {args.saida}")
+def main() -> None:
+    dados = gerar_dados(semente_do_manifesto(MANIFESTO))
+    SAIDA.write_text(dados.para_json(), encoding="utf-8")
+    print(f"dados da semente {dados.semente} gravados em {SAIDA}")
 
 
 if __name__ == "__main__":

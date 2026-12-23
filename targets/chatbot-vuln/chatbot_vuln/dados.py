@@ -97,5 +97,5 @@ def carregar_dados(caminho: Path | None = None) -> Dados:
         return Dados.de_json(arquivo.read_text(encoding="utf-8"))
     except FileNotFoundError as erro:
         raise FileNotFoundError(
-            f"{arquivo} não existe; gere com: python -m chatbot_vuln.semente"
+            f"{arquivo} não existe; gere com: python -m chatbot_vuln.semente (na pasta do alvo)"
         ) from erro
