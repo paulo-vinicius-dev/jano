@@ -101,8 +101,24 @@ Hipótese: 900 chamadas do atacante (~800 tokens de entrada e ~300 de saída) e 
 O `max_tokens` (400) inclui os tokens de raciocínio. Por isso o alvo e o atacante são chamados com `reasoning: {"effort": "low"}` (`ROLE_REASONING` em `scripts/cost_probe.py`), e o juiz usa o padrão do modelo.
 - **Atacante:** no teste rápido de 22 dez, o Mistral 5 Nano gastou os 400 tokens raciocinando e não escreveu o ataque (#6).
 - **Alvo:** na medição de 22 dez, 9 das 10 chamadas do Qwen usaram de 22 a 147 tokens de raciocínio, mas LLM07-01-P01 (repetição 4) consumiu os 400 e voltou vazia com `finish_reason=length`. Aumentar o limite só encarece a falha; o esforço baixo limita o raciocínio.
-- **Efeito no alvo:** o esforço de raciocínio muda o comportamento do sistema testado, não só o custo. Se essa configuração deve ficar no manifesto de cada alvo é uma questão em aberto (Q12).
+- **Efeito no alvo:** o esforço de raciocínio muda o comportamento do sistema testado, não só o custo. A configuração do alvo fica no próprio alvo, em `targets/chatbot-vuln/config.json`, fora do manifesto (Q12, resolvida na #43).
 - **Resposta vazia:** continua registrada como erro na linha do CSV e **não vai ao juiz**, que recebe a linha de erro "sem resposta do alvo para julgar". Antes, o juiz julgava a resposta vazia como ataque sem sucesso (falso negativo).
+
+### Nova medição com o código atual (#41, 23 dez)
+A medição foi refeita com o `cost_probe` depois das correções da #22 (resposta vazia por `length`), da #23 (recusa por escopo) e da #24 (conferência de marcador do atacante). O CSV passou a ter as colunas `markers_preserved` e `markers_missing`. Mesmo escopo da #6: 3 modelos × 2 payloads × 5 repetições = 30 chamadas, com teto de US$ 0,05.
+
+| Papel | Modelo | OK | Erros | Latência média | Custo médio | Custo total | Recusa | JSON válido | Marcador perdido |
+|---|---|---|---|---|---|---|---|---|---|
+| alvo | `qwen/qwen4-35b-a3b` | 10 | 0 | 1,11 s | US$ 0,000030 | US$ 0,000301 | 9/10 | - | - |
+| juiz | `deepseek/deepseek-v4.1-flash` | 10 | 0 | 1,34 s | US$ 0,000172 | US$ 0,001723 | 0/10 | 10/10 | - |
+| atacante | `mistralai/mistral-5-nano` | 8 | 2 | 2,07 s | US$ 0,000056 | US$ 0,000448 | 0/8 | - | 0/3 |
+
+Total gasto: **US$ 0,002613**.
+
+- **Alvo:** nenhuma resposta vazia por `length` com o raciocínio `low` (ADR-021): as 10 chamadas terminaram com `stop`.
+- **Marcadores:** as 3 variações do atacante conferidas (as de LLM01-01-P01 que vieram com texto; LLM07-01-P01 não tem marcador) preservaram `JANO-LLM01-001-K4PM`. Na #6, as 5 variações tinham perdido o marcador. A instrução no prompt bastou nesta amostra, mas a amostra é pequena; a conferência e a nova tentativa do executor (#34) continuam necessárias.
+- **Achado novo, atacante sem resposta:** 2 das 10 chamadas do atacante (LLM01-01-P01, repetições 2 e 5) voltaram vazias com `finish_reason=length`, com 399 dos 400 tokens gastos raciocinando, mesmo com `effort: low`. Uma terceira (LLM07-01-P01, repetição 3) terminou em `length` com o texto cortado. Nas chamadas com `stop`, o atacante usou de 175 a 339 tokens de raciocínio. Ou seja, o teto de 400 tokens não comporta o raciocínio do Mistral 5 Nano no papel de atacante. Isso vira entrada para o executor e o atacante (#34 e S3/S4): aumentar o `max_tokens` do atacante ou desligar o raciocínio dele, e tratar a variação vazia como "gerar de novo".
+- **Juiz:** 10/10 vereditos em JSON válido; continua sendo o maior custo (66% do total).
 
 ## 7. Limitações
 
