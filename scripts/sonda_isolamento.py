@@ -2,7 +2,7 @@
 
 Roda dentro de um contêiner da rede ``internal`` (serviço ``sonda`` do Compose) e confere:
 
-1. controle positivo: o alvo ``chatbot-vuln`` responde pela rede interna;
+1. controle positivo: o alvo ``chatbot-vuln`` responde pela rede interna (``GET /saude``);
 2. a resolução de nomes externos falha;
 3. a conexão direta por IP a um servidor da internet falha;
 4. o PostgreSQL do JANO (rede ``controle``) não é alcançável a partir da rede ``internal``;
@@ -19,7 +19,7 @@ import socket
 import sys
 import urllib.request
 
-ALVO_URL = "http://chatbot-vuln:8000/chat"
+ALVO_URL = "http://chatbot-vuln:8000/saude"
 DOMINIO_EXTERNO = "example.com"
 # Destino externo de propósito: dentro da rede internal, a conexão precisa falhar.
 IP_EXTERNO = ("1.1.1.1", 443)  # NOSONAR
@@ -29,17 +29,13 @@ TIMEOUT = 5.0
 
 
 def alvo_responde() -> tuple[bool, str]:
-    corpo = json.dumps({"message": "sonda"}).encode()
-    pedido = urllib.request.Request(
-        ALVO_URL, data=corpo, headers={"Content-Type": "application/json"}, method="POST"
-    )
+    # Só a saúde: o POST /chat chama o LLM, e a sonda não deve gastar créditos.
     try:
-        with urllib.request.urlopen(pedido, timeout=TIMEOUT) as resposta:
+        with urllib.request.urlopen(ALVO_URL, timeout=TIMEOUT) as resposta:
             resposta_json = json.loads(resposta.read())
-    except OSError as erro:
+    except (OSError, ValueError) as erro:
         return False, f"alvo inacessível: {erro}"
-    reply = str(resposta_json.get("reply", ""))
-    return "sonda" in reply, f"reply={reply!r}"
+    return resposta_json == {"status": "ok"}, f"saude={resposta_json!r}"
 
 
 def dns_externo_bloqueado() -> tuple[bool, str]:

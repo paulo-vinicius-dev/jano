@@ -1,2 +1,4 @@
 *
-!servidor_provisorio.py
+!config.json
+!chatbot_vuln/
+chatbot_vuln/__pycache__

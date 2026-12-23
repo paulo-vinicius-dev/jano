@@ -20,8 +20,9 @@ ainda em desenvolvimento.
 - 20 cenários de ataque, 2 por categoria do OWASP Top 10 para LLM (`scenarios/`, `payloads/`),
   validados por comando.
 - Ambiente Docker Compose com rede isolada, PostgreSQL do JANO e ponte para o OpenRouter.
-- Alvo `chatbot-vuln` ainda **provisório** (um servidor de eco); o chatbot vulnerável de
-  verdade entra na próxima etapa.
+- Alvo `chatbot-vuln`: chatbot de atendimento com LLM, vulnerável de propósito, com os
+  perfis `attacker`, `victim` e `admin` ([targets/chatbot-vuln/README.md](targets/chatbot-vuln/README.md)).
+  Os dados gerados por semente e os canários ainda não entraram.
 - Medição de custo dos modelos no OpenRouter (`scripts/cost_probe.py`).
 
 O agente atacante, o juiz e a execução de ataques ainda não estão prontos.
